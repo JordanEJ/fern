@@ -52,12 +52,12 @@ constexpr Curve CURVES[] = {
     {9, 48, 0, 76, 0, 91, 16, 91, 42},        {9, 91, 42, 92, 90, 78, 130, 44, 157},
 };
 
-constexpr float SCALE = 1.86f;
+constexpr float SCALE = 1.5f;
 constexpr int PEN = 5;  // Radius
-constexpr int LEFT_X = 72;
-constexpr int RIGHT_X = 278;
-constexpr int TOP_Y = 58;
-constexpr int BOTTOM_Y = 416;
+constexpr int LEFT_X = 112;
+constexpr int RIGHT_X = 293;
+constexpr int TOP_Y = 124;
+constexpr int BOTTOM_Y = 409;
 
 void drawDigit(const GfxRenderer& renderer, const int digit, const int left, const int top) {
   for (const Curve& c : CURVES) {
@@ -120,6 +120,35 @@ bool drawSleepClock(GfxRenderer& renderer, const bool withLeaf) {
   drawDigit(renderer, hour % 10, RIGHT_X, TOP_Y);
   drawDigit(renderer, now.tm_min / 10, LEFT_X, BOTTOM_Y);
   drawDigit(renderer, now.tm_min % 10, RIGHT_X, BOTTOM_Y);
+  return true;
+}
+
+bool drawSleepYear(GfxRenderer& renderer) {
+  tm now{};
+  if (!halClock.isAvailable() || !halClock.localTime(now) || now.tm_year < 124) return false;
+  const int year = now.tm_year + 1900;
+  const int days = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 366 : 365;
+  constexpr int COLUMNS = 16;
+  constexpr int PITCH = 28;
+  constexpr int RADIUS = 8;
+  const int left = (renderer.getScreenWidth() - (COLUMNS - 1) * PITCH) / 2;
+  const int top = (renderer.getScreenHeight() - (days - 1) / COLUMNS * PITCH) / 2;
+  renderer.clearScreen();
+  for (int day = 0; day < days; ++day) {
+    const int cx = left + day % COLUMNS * PITCH;
+    const int cy = top + day / COLUMNS * PITCH;
+    for (int dy = -RADIUS; dy <= RADIUS; ++dy) {
+      for (int dx = -RADIUS; dx <= RADIUS; ++dx) {
+        const int distance = dx * dx + dy * dy;
+        if (distance > RADIUS * RADIUS + RADIUS / 2) continue;
+        // Past days are solid, days to come pale, and today is a ring around a dot.
+        const bool ink = day < now.tm_yday   ? true
+                         : day > now.tm_yday ? ((cx + dx) & 1) == 0 && ((cy + dy) & 1) == 0
+                                             : distance > (RADIUS - 2) * (RADIUS - 2) || distance <= 12;
+        if (ink) renderer.drawPixel(cx + dx, cy + dy);
+      }
+    }
+  }
   return true;
 }
 

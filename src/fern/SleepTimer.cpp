@@ -16,7 +16,7 @@
 namespace fern::sleeptimer {
 #if defined(SIMULATOR)
 // The simulator's sleep cannot wake by itself.
-void begin(bool) {}
+void begin(Redraw) {}
 bool isWake() { return false; }
 Task next() { return Task::None; }
 void arm() {}
@@ -27,17 +27,17 @@ constexpr int64_t DAY = 24 * 60 * 60;
 
 struct Record {
   uint32_t magic;
-  uint32_t clockShown;
+  uint32_t redraw;
   int64_t offAt;  // UTC seconds; 0 = never
 };
 RTC_NOINIT_ATTR Record record;
 }  // namespace
 
-void begin(const bool clockShown) {
+void begin(const Redraw redraw) {
   record = {MAGIC, 0, 0};
   time_t now = 0;
   if (!halClock.utcNow(now)) return;
-  record.clockShown = clockShown ? 1U : 0U;
+  record.redraw = static_cast<uint32_t>(redraw);
   const uint32_t hours = SETTINGS.getAutoPowerOffHours();
   if (hours > 0) record.offAt = static_cast<int64_t>(now) + hours * 3600LL;
 }
@@ -48,20 +48,26 @@ Task next() {
   time_t now = 0;
   if (record.offAt > 0 && halClock.utcNow(now) && static_cast<int64_t>(now) >= record.offAt) {
     record.offAt = 0;
-    record.clockShown = 0;
+    record.redraw = 0;
     return Task::PowerOff;
   }
-  return record.clockShown ? Task::Clock : Task::None;
+  return record.redraw ? Task::Redraw : Task::None;
 }
 
 void arm() {
-  if (record.magic != MAGIC || (!record.clockShown && record.offAt == 0)) return;
+  if (record.magic != MAGIC || (!record.redraw && record.offAt == 0)) return;
   time_t now = 0;
   int64_t seconds = 60;
   if (halClock.utcNow(now)) {
     seconds = record.offAt > 0 ? std::clamp<int64_t>(record.offAt - now, 1, DAY) : DAY;
     // Just past the turn of the minute, so the new minute is the one drawn.
-    if (record.clockShown) seconds = std::min<int64_t>(seconds, 60 - now % 60 + 1);
+    if (record.redraw == static_cast<uint32_t>(Redraw::Minute)) seconds = std::min<int64_t>(seconds, 60 - now % 60 + 1);
+    tm local{};
+    if (record.redraw == static_cast<uint32_t>(Redraw::Day) && halClock.localTime(local)) {
+      // The sleep timer can run a few percent slow or fast over a day, so check again an hour before midnight.
+      const int64_t left = DAY - (local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec);
+      seconds = std::min<int64_t>(seconds, left > 2 * 3600 ? left - 3600 : left + 5);
+    }
   }
   esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(seconds) * 1000000ULL);
 }

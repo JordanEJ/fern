@@ -34,6 +34,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     CLOCK = 9,
     CLOCK_LEAF = 10,
     QUOTE = 11,
+    YEAR = 12,
     SLEEP_SCREEN_MODE_COUNT
   };
   enum SLEEP_SCREEN_COVER_MODE { FIT = 0, CROP = 1, SLEEP_SCREEN_COVER_MODE_COUNT };

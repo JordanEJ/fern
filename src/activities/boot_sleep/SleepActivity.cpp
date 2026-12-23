@@ -818,6 +818,10 @@ void SleepActivity::onEnter() {
       renderBlankSleepScreen();
       if (!fern::drawSleepClock(renderer, SETTINGS.sleepScreen == CrossPointSettings::CLOCK_LEAF)) break;
       return renderer.displayBuffer(kSleepClean);
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::YEAR):
+      renderBlankSleepScreen();
+      if (!fern::drawSleepYear(renderer)) break;
+      return renderer.displayBuffer(kSleepClean);
     case (CrossPointSettings::SLEEP_SCREEN_MODE::QUOTE):
       renderBlankSleepScreen();
       if (!fern::drawSleepQuote(renderer)) break;

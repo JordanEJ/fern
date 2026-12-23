@@ -649,8 +649,15 @@ void enterDeepSleep(bool fromTimeout = false) {
   display.deepSleep();
   Storage.prepareForDeepSleep();
   LOG_DBG("MAIN", "Entering deep sleep");
-  fern::sleeptimer::begin(!isQuickResumeSleep && (SETTINGS.sleepScreen == CrossPointSettings::CLOCK ||
-                                                  SETTINGS.sleepScreen == CrossPointSettings::CLOCK_LEAF));
+  using fern::sleeptimer::Redraw;
+  Redraw redraw = Redraw::Never;
+  if (!isQuickResumeSleep) {
+    if (SETTINGS.sleepScreen == CrossPointSettings::YEAR) redraw = Redraw::Day;
+    if (SETTINGS.sleepScreen == CrossPointSettings::CLOCK || SETTINGS.sleepScreen == CrossPointSettings::CLOCK_LEAF) {
+      redraw = Redraw::Minute;
+    }
+  }
+  fern::sleeptimer::begin(redraw);
   fern::sleeptimer::arm();
 
   powerManager.startDeepSleep(gpio, wakeOnHeldButton);
@@ -701,7 +708,7 @@ void setupDisplayAndFonts(bool seamless = false) {
   LOG_DBG("MAIN", "Fonts setup");
 }
 
-// The reader woke itself: redraw the clock or power off, and sleep again. Never
+// The reader woke itself: redraw the lock screen or power off, and sleep again. Never
 // returns, so no light, no radio and no screen but this one. A button press during
 // the redraw wakes the reader as usual.
 [[noreturn]] static void runSleepTimer() {
@@ -712,7 +719,9 @@ void setupDisplayAndFonts(bool seamless = false) {
     if (task == fern::sleeptimer::Task::PowerOff) {
       fern::drawPoweredOff(renderer);
     } else {
-      drawn = fern::drawSleepClock(renderer, SETTINGS.sleepScreen == CrossPointSettings::CLOCK_LEAF);
+      drawn = SETTINGS.sleepScreen == CrossPointSettings::YEAR
+                  ? fern::drawSleepYear(renderer)
+                  : fern::drawSleepClock(renderer, SETTINGS.sleepScreen == CrossPointSettings::CLOCK_LEAF);
     }
     if (drawn) renderer.displayBuffer(HalDisplay::HALF_REFRESH);
     display.deepSleep();

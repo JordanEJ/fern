@@ -22,6 +22,7 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
     values[CrossPointSettings::COVER_TRANSPARENT] = StrId::STR_COVER_TRANSPARENT;
     values[CrossPointSettings::CLOCK] = StrId::STR_FERN_SLEEP_CLOCK;
     values[CrossPointSettings::CLOCK_LEAF] = StrId::STR_FERN_SLEEP_CLOCK_LEAF;
+    values[CrossPointSettings::YEAR] = StrId::STR_FERN_SLEEP_YEAR;
     values[CrossPointSettings::QUOTE] = StrId::STR_FERN_SLEEP_QUOTES;
     return values;
   }();
