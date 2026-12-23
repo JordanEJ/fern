@@ -217,7 +217,7 @@ void FernHomeActivity::render(RenderLock&&) {
   drawInk(renderer, art::WORDMARK, art::WORDMARK_W, art::WORDMARK_H, fern::STATUS_LEFT,
           fern::STATUS_Y - art::WORDMARK_H / 2);
   fern::drawClock(renderer, SCREEN_W / 2, true);
-  fern::drawBattery(renderer);
+  fern::drawStatusIcons(renderer);
 
   if (hasBook) {
     drawCover();

@@ -4,11 +4,13 @@
 #include <HalClock.h>
 #include <HalGPIO.h>
 #include <HalPowerManager.h>
+#include <WiFi.h>
 
 #include <algorithm>
 #include <cstdio>
 
 #include "CrossPointSettings.h"
+#include "components/icons/listIcons.h"
 #include "fern/NamePlateArt.h"
 #include "fontIds.h"
 
@@ -36,7 +38,7 @@ int drawTextOnLine(const GfxRenderer& renderer, const int fontId, int x, const i
   return width;
 }
 
-void drawBattery(const GfxRenderer& renderer, const int right, const int centerY) {
+int drawBattery(const GfxRenderer& renderer, const int right, const int centerY) {
   const int percent = std::min<int>(powerManager.getBatteryPercentage(), 100);
   const bool charging = gpio.isUsbConnected();
   const int x = right - PILL_W;
@@ -65,7 +67,25 @@ void drawBattery(const GfxRenderer& renderer, const int right, const int centerY
   if (always || (percent < LOW_BATTERY && !charging)) {
     char text[8];
     snprintf(text, sizeof(text), "%d%%", percent);
-    drawTextOnLine(renderer, UI_10_FONT_ID, left - 8 - renderer.getTextWidth(UI_10_FONT_ID, text), centerY, text, false);
+    left -= 8 + renderer.getTextWidth(UI_10_FONT_ID, text);
+    drawTextOnLine(renderer, UI_10_FONT_ID, left, centerY, text, false);
+  }
+  return left;
+}
+
+void drawStatusIcons(const GfxRenderer& renderer, const int right) {
+  const int left = drawBattery(renderer, right);
+  if (WiFi.status() != WL_CONNECTED) return;
+  // Clear bits are ink.
+  constexpr int SIZE = 24;
+  const int x = left - 6 - SIZE;
+  const int y = STATUS_Y - SIZE / 2;
+  for (int row = 0; row < SIZE; ++row) {
+    for (int col = 0; col < SIZE; ++col) {
+      if (!((icon_wifi_24_bits[row * (SIZE / 8) + col / 8] >> (7 - col % 8)) & 1)) {
+        renderer.drawPixel(x + col, y + row, true);
+      }
+    }
   }
 }
 
@@ -80,7 +100,7 @@ void drawClock(const GfxRenderer& renderer, const int x, const bool centered, co
 
 void drawStatusBar(const GfxRenderer& renderer) {
   drawClock(renderer, STATUS_LEFT, false);
-  drawBattery(renderer, renderer.getScreenWidth() - (552 - STATUS_RIGHT));
+  drawStatusIcons(renderer, renderer.getScreenWidth() - (552 - STATUS_RIGHT));
 }
 
 void drawNamePlate(const GfxRenderer& renderer) {
