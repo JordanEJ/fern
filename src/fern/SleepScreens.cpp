@@ -9,11 +9,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <iterator>
 #include <string>
+#include <vector>
 
 #include "CrossPointSettings.h"
 #include "assets/sleep_leaf.h"
+#include "fern/QuoteLayouts.h"
 #include "fern/StatusBar.h"
 #include "fontIds.h"
 
@@ -179,6 +182,13 @@ bool drawSleepQuote(GfxRenderer& renderer) {
   const std::string author = bar == std::string::npos ? "" : trimmed(chosen.substr(bar + 1));
   if (quote.empty()) return false;
 
+  int layout = static_cast<int>(random(QUOTE_LAYOUTS));
+#if defined(SIMULATOR)
+  if (const char* wanted = getenv("FERN_QUOTE_LAYOUT")) layout = atoi(wanted);
+#endif
+  if (drawQuoteLayout(renderer, layout, quote, author)) return true;
+
+  // Very long, or in letters the large type does not have: the reading fonts, plainly.
   renderer.clearScreen();
   constexpr int WIDTH = 420;
   constexpr int MAX_HEIGHT = 560;
