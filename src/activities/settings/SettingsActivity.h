@@ -21,8 +21,6 @@ enum class SettingAction {
   ClockSettings,
   KOReaderSync,
   OPDSBrowser,
-  Network,
-  Bluetooth,
   ClearCache,
   RefreshLibrary,
   CheckForUpdates,
@@ -39,8 +37,6 @@ enum class SettingAction {
   ControlsSide,
   ControlsTouch,
   About,
-  OpenControls,
-  OpenLibrary,
   FileTransfer,
   BrowseFiles,
 #if FREEINK_DEVICE_EEGO_A4

@@ -8,18 +8,16 @@
 #include <LibraryBuilder.h>
 #include <Logging.h>
 #include <Memory.h>
-#include <WiFi.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 
-#include "AboutActivity.h"
-#include "BluetoothActivity.h"
 #include "ButtonRemapActivity.h"
 #include "ClearCacheActivity.h"
 #include "ClockSettingsActivity.h"
 #include "CrossPointSettings.h"
+#include "DeviceActivity.h"
 #include "FontDownloadActivity.h"
 #include "HomeButtonSettingsActivity.h"
 #include "KOReaderSettingsActivity.h"
@@ -31,10 +29,8 @@
 #include "SdCardFontSystem.h"
 #include "SdFirmwareUpdateActivity.h"
 #include "SettingsList.h"
-#include "SilentRestart.h"
 #include "StatusBarSettingsActivity.h"
 #include "TextSettingsActivity.h"
-#include "activities/network/WifiSelectionActivity.h"
 #include "activities/util/IntervalSelectionActivity.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
@@ -77,9 +73,13 @@ SettingsSection sectionFor(const SettingInfo& setting) {
       setting.valuePtr == &CrossPointSettings::showFileExtensions) {
     return SettingsSection::Library;
   }
-  if (setting.valuePtr == &CrossPointSettings::sleepTimeoutMinutes ||
-      setting.valuePtr == &CrossPointSettings::autoPowerOff) {
-    return SettingsSection::Display;
+  if (setting.valuePtr == &CrossPointSettings::sleepScreen ||
+      setting.valuePtr == &CrossPointSettings::sleepScreenCoverMode ||
+      setting.valuePtr == &CrossPointSettings::sleepScreenCoverFilter ||
+      setting.valuePtr == &CrossPointSettings::sleepTimeoutMinutes ||
+      setting.valuePtr == &CrossPointSettings::autoPowerOff ||
+      setting.valuePtr == &CrossPointSettings::quickResumeSleepScreen) {
+    return SettingsSection::Sleep;
   }
   if (setting.category == StrId::STR_CAT_DISPLAY) return SettingsSection::Display;
   if (setting.category == StrId::STR_CAT_READER) return SettingsSection::Reader;
@@ -116,16 +116,16 @@ bool belongsToControlsGroup(const SettingInfo& setting, ControlsGroup group) {
   return false;
 }
 
-// Display rows people look for first; the rest keep their list order.
-int displayRank(const SettingInfo& setting) {
-  if (setting.valuePtr == &CrossPointSettings::refreshFrequency) return 0;
-  if (setting.key && std::strcmp(setting.key, "hideBatteryPercentage") == 0) return 1;
-  if (setting.valuePtr == &CrossPointSettings::sleepScreen) return 2;
-  if (setting.valuePtr == &CrossPointSettings::sleepScreenCoverMode) return 3;
-  if (setting.valuePtr == &CrossPointSettings::sleepScreenCoverFilter) return 4;
-  if (setting.valuePtr == &CrossPointSettings::sleepTimeoutMinutes) return 5;
-  if (setting.valuePtr == &CrossPointSettings::autoPowerOff) return 6;
-  if (setting.valuePtr == &CrossPointSettings::screenInverted) return 7;
+// Order of the rows on the Display and the Lock screen and sleep pages.
+int rowRank(const SettingInfo& setting) {
+  if (setting.valuePtr == &CrossPointSettings::screenInverted) return 0;
+  if (setting.valuePtr == &CrossPointSettings::refreshFrequency) return 1;
+  if (setting.key && std::strcmp(setting.key, "hideBatteryPercentage") == 0) return 2;
+  if (setting.valuePtr == &CrossPointSettings::sleepScreen) return 3;
+  if (setting.valuePtr == &CrossPointSettings::sleepScreenCoverMode) return 4;
+  if (setting.valuePtr == &CrossPointSettings::sleepScreenCoverFilter) return 5;
+  if (setting.valuePtr == &CrossPointSettings::sleepTimeoutMinutes) return 6;
+  if (setting.valuePtr == &CrossPointSettings::autoPowerOff) return 7;
   return 8;
 }
 
@@ -173,6 +173,10 @@ void SettingsActivity::rebuildSettings() {
   // Language leads so a user stuck in an unfamiliar language finds it first.
   addAction(SettingsSection::General, StrId::STR_LANGUAGE, SettingAction::Language);
   addAction(SettingsSection::General, StrId::STR_KEYBOARD_LAYOUTS, SettingAction::KeyboardLayouts);
+  addAction(SettingsSection::Library, StrId::STR_BROWSE_FILES, SettingAction::BrowseFiles);
+  addAction(SettingsSection::Library, StrId::STR_FILE_TRANSFER, SettingAction::FileTransfer);
+  addAction(SettingsSection::Library, StrId::STR_LIBRARY_REBUILD, SettingAction::RefreshLibrary);
+  addAction(SettingsSection::Library, StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache);
   addAction(SettingsSection::Reader, StrId::STR_TEXT_SETTINGS, SettingAction::TextSettings);
   addAction(SettingsSection::Reader, StrId::STR_MANAGE_FONTS, SettingAction::DownloadFonts);
   if (section == SettingsSection::Controls) {
@@ -211,9 +215,11 @@ void SettingsActivity::rebuildSettings() {
     if (setting.valuePtr == &CrossPointSettings::hideBatteryPercentage) makeBatteryRow(setting);
     settings.push_back(std::move(setting));
   }
-  if (section == SettingsSection::Display) {
+  if (section == SettingsSection::Display || section == SettingsSection::Sleep) {
     std::stable_sort(settings.begin(), settings.end(),
-                     [](const SettingInfo& a, const SettingInfo& b) { return displayRank(a) < displayRank(b); });
+                     [](const SettingInfo& a, const SettingInfo& b) { return rowRank(a) < rowRank(b); });
+  }
+  if (section == SettingsSection::Display) {
     // A choice of one is no choice: offered once the card has a font for it.
     if (!sdFontSystem.registry().getFamilies().empty()) {
       addAction(SettingsSection::Display, StrId::STR_UI_FONT, SettingAction::UiFont);
@@ -237,22 +243,14 @@ void SettingsActivity::rebuildSettings() {
 
   // Clock configuration only exists where the RTC probe found hardware.
   if (halClock.isAvailable()) {
-    addAction(SettingsSection::General, StrId::STR_CLOCK, SettingAction::ClockSettings);
+    addAction(SettingsSection::General, StrId::STR_FERN_DATE_TIME, SettingAction::ClockSettings);
   }
   addAction(SettingsSection::Reader, StrId::STR_CUSTOMISE_STATUS_BAR, SettingAction::CustomiseStatusBar);
-  addAction(SettingsSection::Reader, StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache);
-
-  addAction(SettingsSection::Library, StrId::STR_LIBRARY_REBUILD, SettingAction::RefreshLibrary);
-
-  addAction(SettingsSection::Network, StrId::STR_WIFI_NETWORKS, SettingAction::Network);
-  addAction(SettingsSection::Network, StrId::STR_FILE_TRANSFER, SettingAction::FileTransfer);
   // KOReader sync, OPDS servers and plugins still work but are not offered for now.
 
-  addAction(SettingsSection::General, StrId::STR_FERN_CONTROLS, SettingAction::OpenControls);
-  addAction(SettingsSection::General, StrId::STR_LIBRARY, SettingAction::OpenLibrary);
-  addAction(SettingsSection::General, StrId::STR_BROWSE_FILES, SettingAction::BrowseFiles);
   // No online update: it would fetch upstream's release over this firmware.
   addAction(SettingsSection::General, StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
+  addAction(SettingsSection::General, StrId::STR_FERN_DEVICE, SettingAction::About);
   rebuildRowItems();
 }
 
@@ -431,18 +429,6 @@ void SettingsActivity::toggleSelectedSetting() {
         startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
         return;
       }
-      case SettingAction::OpenControls:
-      case SettingAction::OpenLibrary: {
-        auto activity = makeUniqueNoThrow<SettingsActivity>(
-            renderer, mappedInput,
-            setting.action == SettingAction::OpenControls ? SettingsSection::Controls : SettingsSection::Library);
-        if (!activity) {
-          LOG_ERR("SET", "OOM: settings section");
-          return;
-        }
-        startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
-        return;
-      }
       case SettingAction::FileTransfer:
         activityManager.goToFileTransfer();
         return;
@@ -478,37 +464,6 @@ void SettingsActivity::toggleSelectedSetting() {
       case SettingAction::OPDSBrowser:
         startActivityForResult(std::make_unique<OpdsServerListActivity>(renderer, mappedInput), resultHandler);
         break;
-      case SettingAction::Network: {
-        auto activity = makeUniqueNoThrow<WifiSelectionActivity>(renderer, mappedInput, false);
-        if (!activity) {
-          LOG_ERR("SETTINGS", "OOM: WifiSelectionActivity");
-          return;
-        }
-        startActivityForResult(std::move(activity), [](const ActivityResult&) {
-          SETTINGS.saveToFile();
-          // Every other WiFi consumer hands the radio to a session it owns;
-          // these rows only save credentials, so nothing here would ever
-          // release the driver's heap. The scan alone brings it up, so tear
-          // down whether or not the user joined a network.
-          if (WiFi.getMode() == WIFI_MODE_NULL) return;
-          WiFi.disconnect(false);
-          delay(30);
-          // Unlike the onExit() teardowns, this runs from the loop task with
-          // no lock held; the restart popup paints straight to the panel.
-          RenderLock lock;
-          silentRestartToSettings();
-        });
-        break;
-      }
-      case SettingAction::Bluetooth: {
-        auto activity = makeUniqueNoThrow<BluetoothActivity>(renderer, mappedInput);
-        if (!activity) {
-          LOG_ERR("SETTINGS", "OOM: BluetoothActivity");
-          return;
-        }
-        startActivityForResult(std::move(activity), resultHandler);
-        break;
-      }
       case SettingAction::ClearCache:
         startActivityForResult(std::make_unique<ClearCacheActivity>(renderer, mappedInput), resultHandler);
         break;
@@ -648,10 +603,10 @@ void SettingsActivity::toggleSelectedSetting() {
         }
         break;
       case SettingAction::About:
-        if (auto activity = makeUniqueNoThrow<AboutActivity>(renderer, mappedInput)) {
+        if (auto activity = makeUniqueNoThrow<DeviceActivity>(renderer, mappedInput)) {
           startActivityForResult(std::move(activity), nullptr);
         } else {
-          LOG_ERR("SETTINGS", "OOM: AboutActivity");
+          LOG_ERR("SETTINGS", "OOM: DeviceActivity");
         }
         break;
       case SettingAction::None:
