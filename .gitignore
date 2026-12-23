@@ -39,3 +39,6 @@ flake.*
 
 # Holds a private API key.
 apps/*/config.json
+
+# Private calendar links.
+apps/calendar/links.txt

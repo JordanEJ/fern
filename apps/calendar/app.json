@@ -1,0 +1,11 @@
+{
+  "id": "calendar",
+  "name": "Calendar",
+  "version": "1.0",
+  "api": 1,
+  "icon": "icon.bmp",
+  "permissions": {
+    "network": ["https://*.icloud.com"],
+    "storage": true
+  }
+}

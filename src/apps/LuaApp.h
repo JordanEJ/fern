@@ -23,6 +23,7 @@ struct AppEvent {
   int y = 0;           // Tap: position. Net: HTTP status. Answer: chosen option (1..), 0 = none
   std::string text{};  // Swipe/Key: name. Net: body. Answer: typed text
   bool typed = false;  // Answer: text holds an answer
+  bool part = false;   // Net: a piece of the body, more follows
 };
 
 // Something the app asks its screen to do once Lua has returned.
@@ -109,6 +110,7 @@ class LuaApp {
   Pager pager;
   std::map<std::string, int> listPages;
   std::map<int, int> netCallbacks;
+  std::map<int, int> partCallbacks;  // of requests read in parts
 
   static LuaApp& self(lua_State* state);
   static void watchdog(lua_State* state, lua_Debug* info);

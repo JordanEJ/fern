@@ -339,6 +339,15 @@ bool LuaApp::dispatch(const AppEvent& event) {
       return true;
     }
     case AppEvent::Type::Net: {
+      if (const auto piece = partCallbacks.find(event.x); piece != partCallbacks.end()) {
+        if (event.part) {
+          lua_rawgeti(L, LUA_REGISTRYINDEX, piece->second);
+          lua_pushlstring(L, event.text.data(), event.text.size());
+          return call(1);
+        }
+        luaL_unref(L, LUA_REGISTRYINDEX, piece->second);
+        partCallbacks.erase(piece);
+      }
       const auto found = netCallbacks.find(event.x);
       if (found == netCallbacks.end()) return true;
       lua_rawgeti(L, LUA_REGISTRYINDEX, found->second);
@@ -414,6 +423,7 @@ bool LuaApp::pollNet(AppEvent& out) {
   out.type = AppEvent::Type::Net;
   out.x = result.id;
   out.y = result.status;
+  out.part = result.part;
   out.text = std::move(result.body);
   return true;
 }
@@ -743,11 +753,12 @@ int LuaApp::lRefresh(lua_State* state) {
 
 // --- web and data ------------------------------------------------------------
 
-// ink.get(url, [headers,] function(status, body) end)
+// ink.get(url, [headers,] function(status, body) end [, function(piece) end])
 int LuaApp::lGet(lua_State* state) {
   const char* url = luaL_checkstring(state, 1);
   const int callback = lua_isfunction(state, 2) ? 2 : 3;
   luaL_checktype(state, callback, LUA_TFUNCTION);
+  const bool inParts = lua_isfunction(state, callback + 1);
   LuaApp& app = self(state);
   if (!app.manifest.allowsUrl(url)) return luaL_error(state, "%s is not a site listed in app.json", url);
   int id = 0;
@@ -770,12 +781,16 @@ int LuaApp::lGet(lua_State* state) {
         lua_pop(state, 1);
       }
     }
-    if (!badHeader) id = app.net.get(url, std::move(headers));
+    if (!badHeader) id = app.net.get(url, std::move(headers), inParts);
   }
   if (badHeader) return luaL_error(state, "headers cannot hold line breaks");
   if (id != 0) {
     lua_pushvalue(state, callback);
     app.netCallbacks[id] = luaL_ref(state, LUA_REGISTRYINDEX);
+    if (inParts) {
+      lua_pushvalue(state, callback + 1);
+      app.partCallbacks[id] = luaL_ref(state, LUA_REGISTRYINDEX);
+    }
   }
   lua_pushboolean(state, id != 0);
   return 1;
@@ -914,13 +929,27 @@ int LuaApp::lMenu(lua_State* state) {
 // ink.date([t]): the local date and time, or that of t, in seconds since 1970 in local time.
 // ink.date{year=, month=, day=} works too; out-of-range days roll over.
 int LuaApp::lDate(lua_State* state) {
+  const auto secondsOf = [](const struct tm& parts) {
+    return daysFromCivil(parts.tm_year + 1900, static_cast<unsigned>(parts.tm_mon + 1),
+                         static_cast<unsigned>(parts.tm_mday)) *
+               86400 +
+           parts.tm_hour * 3600 + parts.tm_min * 60 + parts.tm_sec;
+  };
   int64_t seconds = 0;
   if (lua_istable(state, 1)) {
-    seconds = daysFromCivil(optInt(state, 1, "year", 1970),
-                            static_cast<unsigned>(std::clamp(optInt(state, 1, "month", 1), 1, 12)), 1) *
-              86400;
-    seconds += (static_cast<int64_t>(optInt(state, 1, "day", 1)) - 1) * 86400;
-    seconds += optInt(state, 1, "hour", 0) * 3600 + optInt(state, 1, "min", 0) * 60 + optInt(state, 1, "sec", 0);
+    lua_getfield(state, 1, "utc");
+    if (lua_isnumber(state, -1)) {
+      const auto moment = static_cast<time_t>(lua_tonumber(state, -1));
+      struct tm local = {};
+      localtime_r(&moment, &local);
+      seconds = secondsOf(local);
+    } else {
+      seconds = daysFromCivil(optInt(state, 1, "year", 1970),
+                              static_cast<unsigned>(std::clamp(optInt(state, 1, "month", 1), 1, 12)), 1) *
+                86400;
+      seconds += (static_cast<int64_t>(optInt(state, 1, "day", 1)) - 1) * 86400;
+      seconds += optInt(state, 1, "hour", 0) * 3600 + optInt(state, 1, "min", 0) * 60 + optInt(state, 1, "sec", 0);
+    }
   } else if (!lua_isnoneornil(state, 1)) {
     seconds = static_cast<int64_t>(luaL_checknumber(state, 1));
   } else {
@@ -929,10 +958,7 @@ int LuaApp::lDate(lua_State* state) {
       const time_t now = time(nullptr);
       localtime_r(&now, &local);
     }
-    seconds = daysFromCivil(local.tm_year + 1900, static_cast<unsigned>(local.tm_mon + 1),
-                            static_cast<unsigned>(local.tm_mday)) *
-                  86400 +
-              local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec;
+    seconds = secondsOf(local);
   }
   const auto moment = static_cast<time_t>(seconds);
   struct tm parts = {};

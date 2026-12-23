@@ -1,7 +1,7 @@
 # Writing apps
 
 An app is a folder in `/apps` on the SD card. Copy the folder on, open **Apps**, and it is there.
-Nothing has to be compiled. The four apps in [`apps/`](../apps) are good examples to start from.
+Nothing has to be compiled. The apps in [`apps/`](../apps) are good examples to start from.
 
 ```
 /apps/hello/
@@ -29,6 +29,7 @@ Nothing has to be compiled. The four apps in [`apps/`](../apps) are good example
 
 - `id`: lower-case letters, digits, `-`, `_` and `.`. Saved data and the user's approval belong to it.
 - `network`: up to 4 sites, `https`, or plain `http` for addresses on the home network, each with its port if it has one. The app can read from these and no others.
+  `https://*.example.com` covers every address under `example.com`.
 - `storage`: allows `ink.save`. `keepAwake`: allows `ink.awake`.
 
 The reader asks the user to approve this list before any of the app's code runs. It remembers the answer,
@@ -93,11 +94,12 @@ A text's `y` is the middle of its line. There is no scrolling: use pages.
 | Function | |
 | --- | --- |
 | `ink.get(url, headers, function(status, body) end)` | reads a page without blocking; `headers` can be left out. On failure `status` is nil and `body` is `"wifi"`, `"failed"` or `"too_large"` (over 96 KB) |
+| `ink.get(url, headers, done, function(piece) end)` | the same for long answers, up to 8 MB: the text comes in pieces, then `done(status, "")`. Return `false` from the piece handler to leave the screen alone |
 | `ink.json(text)`, `ink.toJson(value)` | `ink.json` returns nil when the text is not JSON |
 | `ink.save(name, value)`, `ink.load(name)` | kept between runs, up to 64 KB for the app |
 | `ink.asset(file)` | the text of a file in the app's folder, or nil |
 | `require("name")` | another Lua file in the app's folder |
-| `ink.date([t])` | local time: `year`, `month`, `day`, `hour`, `min`, `sec`, `weekday` (1 = Monday), `t` (seconds). Takes such a `t`, or `{ year =, month =, day = }` |
+| `ink.date([t])` | local time: `year`, `month`, `day`, `hour`, `min`, `sec`, `weekday` (1 = Monday), `t` (seconds). Takes such a `t`, `{ year =, month =, day = }`, or `{ utc = }` with seconds since 1970 in UTC |
 | `ink.after(ms, fn)`, `ink.every(ms, fn)`, `ink.cancel(id)` | timers, 200 ms or more |
 | `ink.millis()` | milliseconds since the reader started |
 | `ink.prompt(title, text, function(text) end)` | the keyboard; nil when cancelled |

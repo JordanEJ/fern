@@ -130,7 +130,12 @@ void LuaAppActivity::loop() {
   if (mappedInput.wasReleased(Button::Confirm)) sendNamed(AppEvent::Type::Key, "confirm");
 
   AppEvent reply;
-  while (app->pollNet(reply)) send(std::move(reply));
+  // Leaves room for the user's taps, and lets a long download wait until the app has caught up.
+  const auto roomForReply = [this] {
+    std::lock_guard<std::mutex> lock(mutex);
+    return events.size() < MAX_EVENTS / 2;
+  };
+  while (roomForReply() && app->pollNet(reply)) send(std::move(reply));
   if (app->timerDue() && !timersQueued.exchange(true)) requestUpdate();
 }
 

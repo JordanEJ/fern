@@ -27,12 +27,30 @@ bool safeRelativePath(const std::string& rel) {
   });
 }
 
-// "http(s)://host[:port]" and nothing more: no user name, path or wildcard. Plain http only at home.
+bool isHostName(const std::string& host) {
+  return !host.empty() && std::all_of(host.begin(), host.end(), [](const char c) {
+    return std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-';
+  });
+}
+
+constexpr const char* ANY_HOST = "https://*.";
+constexpr size_t ANY_HOST_LENGTH = 10;
+
+// "https://*.example.com" covers every host under example.com, on the standard port.
+bool isAnyHostOf(const std::string& site) { return site.rfind(ANY_HOST, 0) == 0; }
+
+// "http(s)://host[:port]" or "https://*.example.com" and nothing more: no user name or path. Plain http only at home.
 bool normalizeSite(std::string& site) {
   std::transform(site.begin(), site.end(), site.begin(),
                  [](const char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
   const size_t start = site.rfind("https://", 0) == 0 ? 8 : site.rfind("http://", 0) == 0 ? 7 : 0;
   if (start == 0 || site.size() <= start || site.size() > MAX_SITE_LENGTH) return false;
+  if (isAnyHostOf(site)) {
+    const std::string domain = site.substr(ANY_HOST_LENGTH);
+    const size_t dot = domain.find('.');
+    // Not a whole ending such as "*.com".
+    return isHostName(domain) && dot != std::string::npos && dot > 0 && dot + 1 < domain.size();
+  }
   if (start == 7 && !AppManifest::isLocalHost(site.substr(start))) return false;
   return std::all_of(site.begin() + static_cast<ptrdiff_t>(start), site.end(), [](const char c) {
     return std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == ':';
@@ -115,6 +133,13 @@ bool AppManifest::allowsUrl(const std::string& url) const {
     return false;
   // The site must be followed by the path, so "http://a.com" does not cover "http://a.com.evil" or "http://a.com@evil".
   return std::any_of(sites.begin(), sites.end(), [&url](const std::string& site) {
+    if (isAnyHostOf(site)) {
+      if (url.rfind("https://", 0) != 0) return false;
+      const std::string host = url.substr(8, url.find_first_of("/?", 8) - 8);
+      const std::string ending = site.substr(ANY_HOST_LENGTH - 1);  // with its dot
+      return isHostName(host) && host.size() > ending.size() &&
+             host.compare(host.size() - ending.size(), ending.size(), ending) == 0;
+    }
     return url.rfind(site, 0) == 0 && (url.size() == site.size() || url[site.size()] == '/' || url[site.size()] == '?');
   });
 }

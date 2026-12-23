@@ -8,11 +8,16 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+#include "Gunzip.h"
 #include "WifiCredentialStore.h"
 
 namespace {
 constexpr size_t MAX_WAITING = 16;
 constexpr size_t MAX_BODY_BYTES = 96 * 1024;
+// Of a response read in parts, which is never in memory as a whole.
+constexpr size_t MAX_STREAM_BYTES = 8 * 1024 * 1024;
+constexpr size_t PART_BYTES = 8 * 1024;
+constexpr size_t MAX_PARTS_WAITING = 4;
 constexpr unsigned long JOIN_TIMEOUT_MS = 10000;
 constexpr uint32_t REQUEST_TIMEOUT_MS = 10000;
 constexpr uint32_t TASK_STACK_BYTES = 24 * 1024;  // as the loop task, where TLS runs elsewhere
@@ -46,13 +51,13 @@ AppNet::State::~State() {
   wifiOurs = false;
 }
 
-int AppNet::get(std::string url, Headers headers) {
+int AppNet::get(std::string url, Headers headers, const bool inParts) {
   if (!state) state = std::shared_ptr<State>(makeUniqueNoThrow<State>());
   if (!state) return 0;
   std::lock_guard<std::mutex> lock(state->mutex);
   if (state->jobs.size() >= MAX_WAITING) return 0;
   const int id = nextId++;
-  state->jobs.push_back({id, std::move(url), std::move(headers)});
+  state->jobs.push_back({id, std::move(url), std::move(headers), inParts});
   if (state->active.load()) return id;
   auto owner = makeUniqueNoThrow<std::shared_ptr<State>>(state);
   state->active = true;
@@ -161,6 +166,20 @@ bool AppNet::State::joinWifi() {
   return false;
 }
 
+bool AppNet::State::pass(const Job& job, std::string piece) {
+  while (!cancelled.load()) {
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      if (results.size() < MAX_PARTS_WAITING) {
+        results.push_back({job.id, 0, std::move(piece), true});
+        return true;
+      }
+    }
+    delay(10);
+  }
+  return false;
+}
+
 void AppNet::State::fetch(const Job& job, Result& result) {
   freeink::SecureHttpClient http;
   http.setInsecure();  // as everywhere in this firmware: no certificate store on the device
@@ -175,21 +194,39 @@ void AppNet::State::fetch(const Job& job, Result& result) {
   }
   for (const auto& [name, value] : job.headers) http.addHeader(name, value);
   bool tooLarge = false;
+  size_t total = 0;
+  const auto take = [&](const uint8_t* data, const size_t length) {
+    total += length;
+    if (total > (job.inParts ? MAX_STREAM_BYTES : MAX_BODY_BYTES)) {
+      tooLarge = true;
+      return false;
+    }
+    result.body.append(reinterpret_cast<const char*>(data), length);
+    if (!job.inParts || result.body.size() < PART_BYTES) return true;
+    return pass(job, std::exchange(result.body, std::string()));
+  };
+  std::unique_ptr<Gunzip> gunzip;
+  bool damaged = false;
   const int status = http.sendRequest(
       "GET", nullptr, 0,
       [&](const uint8_t* data, const size_t length) {
-        if (result.body.size() + length > MAX_BODY_BYTES) {
-          tooLarge = true;
-          return false;
+        if (!gunzip && total == 0 && http.getHeader("content-encoding") == "gzip") {
+          gunzip = makeUniqueNoThrow<Gunzip>();
+          damaged = !gunzip;
         }
-        result.body.append(reinterpret_cast<const char*>(data), length);
-        return true;
+        if (damaged) return false;
+        if (!gunzip) return take(data, length);
+        damaged = !gunzip->write(data, length, take);
+        return !damaged;
       },
       [this] { return cancelled.load(); });
+  const bool complete = http.responseComplete() && (!gunzip || gunzip->finished());
   http.end();
-  if (tooLarge || status <= 0) {
+  // Half an answer in parts would pass for a whole one.
+  if (tooLarge || damaged || status <= 0 || (job.inParts && !complete)) {
     result.body = tooLarge ? "too_large" : "failed";
     return;
   }
+  if (job.inParts && !result.body.empty() && !pass(job, std::exchange(result.body, std::string()))) return;
   result.status = status;
 }

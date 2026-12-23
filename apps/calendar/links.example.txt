@@ -1,0 +1,7 @@
+# Put the public link of each calendar on a line of its own, up to five.
+# Save this file as links.txt in the same folder.
+#
+# On the iPhone: Calendar > Calendars > the (i) next to the calendar > Public Calendar > Share Link.
+#
+# A name in front of the link is optional:
+# Family = webcal://p01-caldav.icloud.com/published/2/...

@@ -15,7 +15,7 @@ struct AppManifest {
   std::string author;
   std::string entry = "main.lua";
   std::string icon;  // empty when the app has none
-  // Sites the app may read from, as "http(s)://host[:port]". GET requests only.
+  // Sites the app may read from, as "http(s)://host[:port]" or "https://*.host". GET requests only.
   std::vector<std::string> sites;
   bool storage = false;
   bool keepAwake = false;

@@ -20,11 +20,12 @@ class AppNet {
     int id = 0;
     int status = 0;     // HTTP status, 0 when the request failed
     std::string body;   // response, or "wifi", "failed" or "too_large"
+    bool part = false;  // a piece of a response asked for in parts; its end comes as a Result of its own
   };
 
   ~AppNet() { stop(); }
   // Returns the request's id, or 0 when too many are waiting.
-  int get(std::string url, Headers headers);
+  int get(std::string url, Headers headers, bool inParts);
   bool poll(Result& out);
   bool busy() const { return state && state->active.load(); }
   // Drops everything at once. A request on the wire ends by itself in the background.
@@ -35,6 +36,7 @@ class AppNet {
     int id;
     std::string url;
     Headers headers;
+    bool inParts = false;
   };
   // Shared with the task, which may outlive the app by one request timeout. Wi-Fi goes off
   // with the last State that needed it.
@@ -50,6 +52,8 @@ class AppNet {
     void run();
     bool joinWifi();
     void fetch(const Job& job, Result& result);
+    // Hands a piece to the app, waiting while it is behind. False when the app has gone.
+    bool pass(const Job& job, std::string piece);
   };
   static void taskEntry(void* parameter);
 
