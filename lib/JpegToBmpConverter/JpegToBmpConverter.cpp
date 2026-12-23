@@ -269,18 +269,23 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
   const bool progressiveDecode = (jpeg->getJPEGType() == JPEG_MODE_PROGRESSIVE);
   // JPEGDEC forces progressive streams to JPEG_SCALE_EIGHTH in DecodeJPEG,
   // so callback coordinates and MCU buffering must use the reduced decode grid.
-  const int decodedSrcWidth = progressiveDecode ? ((srcWidth + 7) >> 3) : srcWidth;
-  const int decodedSrcHeight = progressiveDecode ? ((srcHeight + 7) >> 3) : srcHeight;
+  constexpr int MAX_IMAGE_WIDTH = 2048;
+  constexpr int MAX_IMAGE_HEIGHT = 3072;
+  // Phone photos are larger than the scaler takes: have the decoder halve or quarter them.
+  int shift = progressiveDecode ? 3 : 0;
+  while (!progressiveDecode && shift < 2 &&
+         (((srcWidth - 1) >> shift) >= MAX_IMAGE_WIDTH || ((srcHeight - 1) >> shift) >= MAX_IMAGE_HEIGHT)) {
+    ++shift;
+  }
+  const int decodedSrcWidth = (srcWidth + (1 << shift) - 1) >> shift;
+  const int decodedSrcHeight = (srcHeight + (1 << shift) - 1) >> shift;
 
   LOG_DBG("JPG", "JPEG dimensions: %dx%d", srcWidth, srcHeight);
   if (progressiveDecode) {
     LOG_DBG("JPG", "Progressive JPEG decode uses 1/8 source: %dx%d", decodedSrcWidth, decodedSrcHeight);
   }
 
-  constexpr int MAX_IMAGE_WIDTH = 2048;
-  constexpr int MAX_IMAGE_HEIGHT = 3072;
-
-  if (srcWidth <= 0 || srcHeight <= 0 || srcWidth > MAX_IMAGE_WIDTH || srcHeight > MAX_IMAGE_HEIGHT) {
+  if (srcWidth <= 0 || srcHeight <= 0 || decodedSrcWidth > MAX_IMAGE_WIDTH || decodedSrcHeight > MAX_IMAGE_HEIGHT) {
     LOG_DBG("JPG", "Image too large or invalid (%dx%d), max supported: %dx%d", srcWidth, srcHeight, MAX_IMAGE_WIDTH,
             MAX_IMAGE_HEIGHT);
     return false;
@@ -346,7 +351,8 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
   jpeg->setPixelType(EIGHT_BIT_GRAYSCALE);
   jpeg->setUserPointer(&ctx);
 
-  rc = jpeg->decode(0, 0, 0);
+  // A progressive file picks its own eighth.
+  rc = jpeg->decode(0, 0, shift == 1 ? JPEG_SCALE_HALF : shift == 2 ? JPEG_SCALE_QUARTER : 0);
 
   if (rc == 1 && ctx.smoothUpscale && !ctx.error) {
     finishSmoothUpscale(&ctx);
@@ -362,11 +368,47 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
 }
 
 // Core function: Convert JPEG file to 2-bit BMP (uses default target size)
-bool JpegToBmpConverter::jpegFileToBmpStream(HalFile& jpegFile, Print& bmpOut, bool crop, bool originalThresholds) {
+bool JpegToBmpConverter::jpegFileToBmpStream(HalFile& jpegFile, Print& bmpOut, bool crop, bool originalThresholds,
+                                             const bool landscape) {
   // Use runtime display dimensions (swapped for portrait cover sizing)
   const int targetWidth = display.getDisplayHeight();
   const int targetHeight = display.getDisplayWidth();
-  return jpegFileToBmpStreamInternal(jpegFile, bmpOut, targetWidth, targetHeight, false, crop, originalThresholds);
+  return jpegFileToBmpStreamInternal(jpegFile, bmpOut, landscape ? targetHeight : targetWidth,
+                                     landscape ? targetWidth : targetHeight, false, crop, originalThresholds);
+}
+
+int JpegToBmpConverter::orientation(HalFile& jpegFile) {
+  // Cameras write the EXIF block first; its first directory holds the tag well within this.
+  constexpr int HEAD = 1024;
+  const auto head = makeUniqueNoThrow<uint8_t[]>(HEAD);
+  if (!head || !jpegFile.seek(0)) return 1;
+  const int size = jpegFile.read(head.get(), HEAD);
+  const uint8_t* const d = head.get();
+  if (size < 4 || d[0] != 0xFF || d[1] != 0xD8) return 1;
+  int at = 2;
+  while (at + 10 < size && d[at] == 0xFF) {
+    const int length = d[at + 2] << 8 | d[at + 3];
+    if (d[at + 1] != 0xE1 || memcmp(d + at + 4, "Exif", 4) != 0) {
+      if (d[at + 1] < 0xE0 || d[at + 1] > 0xEF || length < 2) return 1;
+      at += 2 + length;
+      continue;
+    }
+    const int tiff = at + 10;
+    if (tiff + 8 > size) return 1;
+    const bool little = d[tiff] == 'I';
+    const auto u16 = [&](const int o) { return little ? d[o] | d[o + 1] << 8 : d[o] << 8 | d[o + 1]; };
+    const uint32_t offset = little ? u16(tiff + 4) | static_cast<uint32_t>(u16(tiff + 6)) << 16
+                                   : static_cast<uint32_t>(u16(tiff + 4)) << 16 | u16(tiff + 6);
+    if (offset > HEAD || tiff + static_cast<int>(offset) + 2 > size) return 1;
+    int entry = tiff + static_cast<int>(offset) + 2;
+    for (int left = u16(entry - 2); left > 0 && entry + 12 <= size; --left, entry += 12) {
+      if (u16(entry) != 0x0112) continue;
+      const int value = u16(entry + 8);
+      return value == 3 || value == 6 || value == 8 ? value : 1;
+    }
+    return 1;
+  }
+  return 1;
 }
 
 // Convert to 1-bit BMP (black and white only, no grays) for fast home screen rendering

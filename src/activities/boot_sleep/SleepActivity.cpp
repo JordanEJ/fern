@@ -838,6 +838,14 @@ bool SleepActivity::renderCustomSleepBmp(const std::string& path) const {
   if (isBmp && source.parseHeaders() != BmpReaderError::Ok) return false;
   LOG_DBG("SLP", "Loading: %s", path.c_str());
 
+  // Phones store photos on their side with a note saying which way is up: turn the canvas to match.
+  const int turn = isJpg ? JpegToBmpConverter::orientation(file) : 1;
+  const auto before = renderer.getOrientation();
+  if (turn == 6) renderer.setOrientation(GfxRenderer::Orientation::LandscapeCounterClockwise);
+  if (turn == 8) renderer.setOrientation(GfxRenderer::Orientation::LandscapeClockwise);
+  if (turn == 3) renderer.setOrientation(GfxRenderer::Orientation::PortraitInverted);
+  const ScopedCleanup restore{[this, before]() { renderer.setOrientation(before); }};
+
   const bool thresholds = useOriginalCoverThresholds(renderer);
   const bool screenReady = isBmp && source.getWidth() == renderer.getScreenWidth() &&
                            source.getHeight() == renderer.getScreenHeight() && source.hasNativePalette();
@@ -860,7 +868,7 @@ bool SleepActivity::renderCustomSleepBmp(const std::string& path) const {
     HalFile out;
     file.seek(0);
     bool ok = Storage.openFileForWrite("SLP", tmpPath, out) &&
-              (isJpg   ? JpegToBmpConverter::jpegFileToBmpStream(file, out, crop, thresholds)
+              (isJpg   ? JpegToBmpConverter::jpegFileToBmpStream(file, out, crop, thresholds, turn == 6 || turn == 8)
                : isPng ? PngToBmpConverter::pngFileToBmpStream(file, out, crop, thresholds)
                        : BmpToBmpConverter::bmpFileToBmpStream(file, out, crop, thresholds));
     if (out.isOpen()) ok = out.close() && ok;
