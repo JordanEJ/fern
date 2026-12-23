@@ -35,7 +35,12 @@ AppNet::State::State() {
 
 AppNet::State::~State() {
   std::lock_guard<std::mutex> lock(wifiMutex);
-  if (--wifiUsers > 0 || !wifiOurs) return;
+  if (--wifiUsers > 0) return;
+  if (!wifiOurs) {
+    // The user turned Wi-Fi on: leave it on, saving power again.
+    if (WiFi.status() == WL_CONNECTED) WiFi.setSleep(true);
+    return;
+  }
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   wifiOurs = false;
@@ -122,7 +127,10 @@ void AppNet::State::run() {
 }
 
 bool AppNet::State::joinWifi() {
-  if (WiFi.status() == WL_CONNECTED) return true;
+  if (WiFi.status() == WL_CONNECTED) {
+    WiFi.setSleep(false);
+    return true;
+  }
   WIFI_STORE.loadFromFile();
   std::vector<WifiCredential> networks;
   const std::string last = WIFI_STORE.getLastConnectedSsid();
@@ -131,12 +139,12 @@ bool AppNet::State::joinWifi() {
     if (network) networks.insert(network->ssid == last ? networks.begin() : networks.end(), std::move(*network));
   }
   if (networks.empty()) return false;
-  WiFi.persistent(false);
-  WiFi.mode(WIFI_STA);
   {
     std::lock_guard<std::mutex> lock(wifiMutex);
-    wifiOurs = true;
+    if (WiFi.getMode() == WIFI_MODE_NULL) wifiOurs = true;
   }
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
   for (const auto& network : networks) {
     WiFi.begin(network.ssid.c_str(), network.password.c_str());
     const unsigned long started = millis();

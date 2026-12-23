@@ -9,7 +9,7 @@
 // or a button bound to "Control Center" (iOS Control Center style): a grabber,
 // the frontlight brightness/warmth sliders (on boards with a light), and a row
 // of quick-setting icons — night mode, ghost-cleanup refresh, reading
-// orientation, reader touch controls, and Bluetooth. Enabled toggles have filled
+// orientation, reader touch controls, Wi-Fi, and Bluetooth. Enabled toggles have filled
 // rounded squares; all other controls are outlined. The grabber sits
 // along the panel's bottom edge, the edge the sheet is dragged from.
 class FrontlightPanelActivity final : public Activity, private UiAppHost {
@@ -34,8 +34,9 @@ class FrontlightPanelActivity final : public Activity, private UiAppHost {
   uint8_t touchModeRestore = CrossPointSettings::TOUCH_READER_ON;
   int panelBottom = 0;
 
-  // Quick settings, left to right: night mode, refresh, orientation, touch, Bluetooth.
-  static constexpr int kTileCount = 5;
+  // Quick settings, left to right: night mode, refresh, orientation, touch, Wi-Fi, Bluetooth
+  // (builds without Bluetooth open its page instead of switching it).
+  static constexpr int kTileCount = 6;
 
   // SliderRowProps embeds a StyleSet, so keep it off the render stack.
   freeink::ui::SliderRowProps rowProps;
@@ -58,6 +59,8 @@ class FrontlightPanelActivity final : public Activity, private UiAppHost {
   void adjustBrightness(int delta);
   void adjustWarmth(int delta);
   void toggleLight();
+  void toggleWifi();
+  void openBluetoothPage();
   void runTile(int idx);
   // Copy the panel's live brightness/warmth/lightOn into SETTINGS and save if
   // anything actually changed. onExit() runs it on every way out.

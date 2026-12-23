@@ -780,7 +780,7 @@ void SleepActivity::onEnter() {
     // Under the popup, before the sleep screen replaces it: the measurement
     // lightens dark areas of whatever is shown. Only on USB power: it adds
     // about 9 s to every sleep.
-    if (gpio.isUsbConnected()) display.refreshVcom();
+    if (fromTimeout && gpio.isUsbConnected()) display.refreshVcom();
     releaseSdFontCachesForDecode(renderer);
     if (sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::COVER_TRANSPARENT) {
       return renderCoverSleepScreen();
@@ -797,8 +797,9 @@ void SleepActivity::onEnter() {
     GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
   }
   // Under the popup, before the sleep screen replaces it (see above). Quick
-  // Resume keeps its frame, so it never measures.
-  if (gpio.isUsbConnected()) display.refreshVcom();
+  // Resume keeps its frame, so it never measures. Nor does a sleep someone asked
+  // for: they are holding the button and waiting.
+  if (fromTimeout && gpio.isUsbConnected()) display.refreshVcom();
 
   switch (SETTINGS.sleepScreen) {
     case (CrossPointSettings::SLEEP_SCREEN_MODE::BLANK):
@@ -815,15 +816,12 @@ void SleepActivity::onEnter() {
       }
     case (CrossPointSettings::SLEEP_SCREEN_MODE::CLOCK):
     case (CrossPointSettings::SLEEP_SCREEN_MODE::CLOCK_LEAF):
-      renderBlankSleepScreen();
       if (!fern::drawSleepClock(renderer, SETTINGS.sleepScreen == CrossPointSettings::CLOCK_LEAF)) break;
       return renderer.displayBuffer(kSleepClean);
     case (CrossPointSettings::SLEEP_SCREEN_MODE::YEAR):
-      renderBlankSleepScreen();
       if (!fern::drawSleepYear(renderer)) break;
       return renderer.displayBuffer(kSleepClean);
     case (CrossPointSettings::SLEEP_SCREEN_MODE::QUOTE):
-      renderBlankSleepScreen();
       if (!fern::drawSleepQuote(renderer)) break;
       return renderer.displayBuffer(kSleepClean);
     default:

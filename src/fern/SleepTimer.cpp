@@ -1,6 +1,7 @@
 #include "SleepTimer.h"
 
 #include <HalClock.h>
+#include <Logging.h>
 
 #include "CrossPointSettings.h"
 
@@ -17,6 +18,7 @@ namespace fern::sleeptimer {
 #if defined(SIMULATOR)
 // The simulator's sleep cannot wake by itself.
 void begin(Redraw) {}
+void drew(const tm&) {}
 bool isWake() { return false; }
 Task next() { return Task::None; }
 void arm() {}
@@ -29,18 +31,23 @@ struct Record {
   uint32_t magic;
   uint32_t redraw;
   int64_t offAt;  // UTC seconds; 0 = never
+  int32_t shown;  // what the screen shows, see showing()
 };
 RTC_NOINIT_ATTR Record record;
+
+int32_t showing(const tm& local) { return (local.tm_yday * 24 + local.tm_hour) * 60 + local.tm_min; }
 }  // namespace
 
 void begin(const Redraw redraw) {
-  record = {MAGIC, 0, 0};
+  record = {MAGIC, 0, 0, record.shown};
   time_t now = 0;
   if (!halClock.utcNow(now)) return;
   record.redraw = static_cast<uint32_t>(redraw);
   const uint32_t hours = SETTINGS.getAutoPowerOffHours();
   if (hours > 0) record.offAt = static_cast<int64_t>(now) + hours * 3600LL;
 }
+
+void drew(const tm& local) { record.shown = showing(local); }
 
 bool isWake() { return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER && record.magic == MAGIC; }
 
@@ -51,7 +58,16 @@ Task next() {
     record.redraw = 0;
     return Task::PowerOff;
   }
-  return record.redraw ? Task::Redraw : Task::None;
+  if (!record.redraw) return Task::None;
+  tm local{};
+  if (!halClock.localTime(local)) return Task::None;
+  constexpr int32_t DAY_MINUTES = 24 * 60;
+  const int32_t current = showing(local);
+  const bool same = record.redraw == static_cast<uint32_t>(Redraw::Day)
+                        ? current / DAY_MINUTES == record.shown / DAY_MINUTES
+                        : current == record.shown;
+  LOG_INF("SLP", "Timed wake: shows %d, now %d", static_cast<int>(record.shown), static_cast<int>(current));
+  return same ? Task::None : Task::Redraw;
 }
 
 void arm() {
@@ -69,6 +85,7 @@ void arm() {
       seconds = std::min<int64_t>(seconds, left > 2 * 3600 ? left - 3600 : left + 5);
     }
   }
+  LOG_INF("SLP", "Next timed wake in %d s", static_cast<int>(seconds));
   esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(seconds) * 1000000ULL);
 }
 #endif

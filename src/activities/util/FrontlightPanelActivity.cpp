@@ -6,6 +6,9 @@
 #include <HalFrontlight.h>
 #include <HalGPIO.h>
 #include <I18n.h>
+#include <Logging.h>
+#include <Memory.h>
+#include <WiFi.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -13,6 +16,8 @@
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "activities/network/WifiSelectionActivity.h"
+#include "activities/settings/BluetoothActivity.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/icons/customListIcons.h"
@@ -182,8 +187,14 @@ void FrontlightPanelActivity::runTile(const int idx) {
       SETTINGS.saveToFile();
       requestUpdate();
       break;
-    case 4:  // Bluetooth page turner
-      if (!bleturner::status().compiledIn) break;
+    case 4:  // Wi-Fi
+      toggleWifi();
+      break;
+    case 5:  // Bluetooth page turner
+      if (!bleturner::status().compiledIn) {
+        openBluetoothPage();
+        break;
+      }
       SETTINGS.ble.enabled = SETTINGS.ble.enabled ? 0 : 1;
       // The panel suspends the radio; tick() reconnects in an eligible screen.
       if (!SETTINGS.ble.enabled) bleturner::switchOff();
@@ -225,6 +236,39 @@ void FrontlightPanelActivity::toggleLight() {
   lightOnChanged = true;
   Frontlight.setOn(lightOn);
   requestUpdate();
+}
+
+void FrontlightPanelActivity::toggleWifi() {
+  if (WiFi.getMode() != WIFI_MODE_NULL) {
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+    requestUpdate();
+    return;
+  }
+  // Joins the last network by itself, and lists the networks when it cannot.
+  auto picker = makeUniqueNoThrow<WifiSelectionActivity>(renderer, mappedInput);
+  if (!picker) {
+    LOG_ERR("PANEL", "OOM: WifiSelectionActivity");
+    return;
+  }
+  startActivityForResult(std::move(picker), [this](const ActivityResult&) {
+    // The scan alone turns the radio on, so leaving without a network has to turn it off.
+    if (WiFi.status() != WL_CONNECTED && WiFi.getMode() != WIFI_MODE_NULL) {
+      WiFi.disconnect(true);
+      WiFi.mode(WIFI_OFF);
+    }
+    // The picker drew over the screen this panel hangs on: go back to that screen.
+    close();
+  });
+}
+
+void FrontlightPanelActivity::openBluetoothPage() {
+  auto page = makeUniqueNoThrow<BluetoothActivity>(renderer, mappedInput);
+  if (!page) {
+    LOG_ERR("PANEL", "OOM: BluetoothActivity");
+    return;
+  }
+  startActivityForResult(std::move(page), [this](const ActivityResult&) { close(); });
 }
 
 void FrontlightPanelActivity::close() { finish(); }
@@ -387,14 +431,17 @@ void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
 
   // Match the reader toolbar's equal icon slots; the full slot is the touch target.
   if (mappedInput.hasTouch()) {
-    const int tileCount = bleturner::status().compiledIn ? kTileCount : kTileCount - 1;
+    const bool wifiOn = WiFi.getMode() != WIFI_MODE_NULL;
+    const bool bluetoothOn = bleturner::status().compiledIn && SETTINGS.ble.enabled != 0;
+    constexpr int tileCount = kTileCount;
     const fui::BitmapRef icons[kTileCount] = {
         fui::bitmapFromIcon(icon_moon_32), fui::bitmapFromIcon(icon_refresh_cw_32),
         fui::bitmapFromIcon(icon_reader_text_24), fui::bitmapFromIcon(icon_pointer_32),
-        fui::bitmapFromIcon(SETTINGS.ble.enabled ? icon_bluetooth_32 : icon_bluetooth_off_32)};
+        fui::bitmapFromIcon(wifiOn ? icon_wifi_32 : icon_wifi_off_32),
+        fui::bitmapFromIcon(bluetoothOn ? icon_bluetooth_32 : icon_bluetooth_off_32)};
     const bool enabled[kTileCount] = {SETTINGS.screenInverted != 0, false, false,
-                                      SETTINGS.touchReaderControls != CrossPointSettings::TOUCH_READER_OFF,
-                                      SETTINGS.ble.enabled != 0};
+                                      SETTINGS.touchReaderControls != CrossPointSettings::TOUCH_READER_OFF, wifiOn,
+                                      bluetoothOn};
     static constexpr fui::Rotation rotations[] = {fui::Rotation::None, fui::Rotation::CCW90, fui::Rotation::R180,
                                                   fui::Rotation::CW90};
     // The underline rotates around the same 32px square as the toolbar's T.

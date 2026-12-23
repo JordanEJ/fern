@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ctime>
+
 namespace fern::sleeptimer {
 
 // Wakes the sleeping reader for a moment: every minute to redraw the clock,
@@ -10,6 +12,9 @@ enum class Redraw { Never, Minute, Day };
 void begin(Redraw redraw);
 // True when this start is one of those moments and not a person waking the reader.
 bool isWake();
+
+// The time the screen now shows. A wake that finds nothing new to show leaves the screen alone.
+void drew(const tm& local);
 
 enum class Task { None, Redraw, PowerOff };
 // What to draw now. After PowerOff nothing is scheduled any more.

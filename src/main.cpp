@@ -1143,6 +1143,10 @@ void loop() {
         const bool accepted = mappedInputManager.injectRemoteClick(button);
         remoteActed |= accepted;
         logSerial.print(accepted ? "KEY_OK\n" : "KEY_ERR\n");
+      } else if (cmd == "SLEEP") {
+        // CMD:SLEEP: as holding the power button.
+        logSerial.print("SLEEP_OK\n");
+        enterDeepSleep();
       } else if (cmd == "LIGHT" || cmd.startsWith("LIGHT ")) {
         // CMD:LIGHT percent: frontlight brightness, 0 = off. Not saved.
         long percent;

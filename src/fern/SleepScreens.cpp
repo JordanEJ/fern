@@ -17,6 +17,7 @@
 #include "CrossPointSettings.h"
 #include "assets/sleep_leaf.h"
 #include "fern/QuoteLayouts.h"
+#include "fern/SleepTimer.h"
 #include "fern/StatusBar.h"
 #include "fontIds.h"
 
@@ -57,8 +58,7 @@ constexpr Curve CURVES[] = {
 
 constexpr float SCALE = 1.5f;
 constexpr int PEN = 5;  // Radius
-constexpr int LEFT_X = 112;
-constexpr int RIGHT_X = 293;
+constexpr int DIGIT_GAP = 34;
 constexpr int TOP_Y = 124;
 constexpr int BOTTOM_Y = 409;
 
@@ -81,6 +81,35 @@ void drawDigit(const GfxRenderer& renderer, const int digit, const int left, con
       }
     }
   }
+}
+
+// Left and right edge of a digit's ink, in the units of CURVES.
+void inkOf(const int digit, float& from, float& to) {
+  from = 100;
+  to = 0;
+  for (const Curve& c : CURVES) {
+    if (c.digit != digit) continue;
+    for (int i = 0; i <= 20; ++i) {
+      const float t = static_cast<float>(i) / 20;
+      const float u = 1 - t;
+      const float x = u * u * u * c.x0 + 3 * u * u * t * c.x1 + 3 * u * t * t * c.x2 + t * t * t * c.x3;
+      from = std::min(from, x);
+      to = std::max(to, x);
+    }
+  }
+}
+
+// Two digits as a pair in the middle of the screen, by what is drawn: a 1 is much narrower than the rest.
+void drawPair(const GfxRenderer& renderer, const int number, const int top) {
+  float from[2];
+  float to[2];
+  inkOf(number / 10, from[0], to[0]);
+  inkOf(number % 10, from[1], to[1]);
+  const int first = static_cast<int>(std::lround(SCALE * (to[0] - from[0]))) + 2 * PEN;
+  const int second = static_cast<int>(std::lround(SCALE * (to[1] - from[1]))) + 2 * PEN;
+  const int left = (renderer.getScreenWidth() - first - DIGIT_GAP - second) / 2 + PEN;
+  drawDigit(renderer, number / 10, left - static_cast<int>(std::lround(SCALE * from[0])), top);
+  drawDigit(renderer, number % 10, left + first + DIGIT_GAP - static_cast<int>(std::lround(SCALE * from[1])), top);
 }
 
 // One line of the file at a time, in fixed memory. False at the end of the file.
@@ -115,20 +144,20 @@ std::string trimmed(const std::string& text) {
 bool drawSleepClock(GfxRenderer& renderer, const bool withLeaf) {
   tm now{};
   if (!halClock.isAvailable() || !halClock.localTime(now) || now.tm_year < 124) return false;
+  sleeptimer::drew(now);
   int hour = now.tm_hour;
   if (SETTINGS.clockFormat == 1) hour = hour % 12 == 0 ? 12 : hour % 12;
   renderer.clearScreen();
   if (withLeaf) renderer.writeFramebufferRegion(0, 0, 552, 768, art::SLEEP_LEAF);
-  drawDigit(renderer, hour / 10, LEFT_X, TOP_Y);
-  drawDigit(renderer, hour % 10, RIGHT_X, TOP_Y);
-  drawDigit(renderer, now.tm_min / 10, LEFT_X, BOTTOM_Y);
-  drawDigit(renderer, now.tm_min % 10, RIGHT_X, BOTTOM_Y);
+  drawPair(renderer, hour, TOP_Y);
+  drawPair(renderer, now.tm_min, BOTTOM_Y);
   return true;
 }
 
 bool drawSleepYear(GfxRenderer& renderer) {
   tm now{};
   if (!halClock.isAvailable() || !halClock.localTime(now) || now.tm_year < 124) return false;
+  sleeptimer::drew(now);
   const int year = now.tm_year + 1900;
   const int days = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 366 : 365;
   constexpr int COLUMNS = 16;
