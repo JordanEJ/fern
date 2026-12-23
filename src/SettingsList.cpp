@@ -13,13 +13,16 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
     std::array<StrId, CrossPointSettings::SLEEP_SCREEN_MODE_COUNT> values{};
     values[CrossPointSettings::DARK] = StrId::STR_DARK;
     values[CrossPointSettings::LIGHT] = StrId::STR_LIGHT;
-    values[CrossPointSettings::CUSTOM] = StrId::STR_CUSTOM;
+    values[CrossPointSettings::CUSTOM] = StrId::STR_FERN_PHOTOS;
     values[CrossPointSettings::COVER] = StrId::STR_COVER;
     values[CrossPointSettings::COVER_CUSTOM] = StrId::STR_COVER_CUSTOM;
     values[CrossPointSettings::BLANK] = StrId::STR_NONE_OPT;
     values[CrossPointSettings::QUICK_RESUME] = StrId::STR_QUICK_RESUME;
     values[CrossPointSettings::TRANSPARENT_CUSTOM] = StrId::STR_TRANSPARENT;
     values[CrossPointSettings::COVER_TRANSPARENT] = StrId::STR_COVER_TRANSPARENT;
+    values[CrossPointSettings::CLOCK] = StrId::STR_FERN_SLEEP_CLOCK;
+    values[CrossPointSettings::CLOCK_LEAF] = StrId::STR_FERN_SLEEP_CLOCK_LEAF;
+    values[CrossPointSettings::QUOTE] = StrId::STR_FERN_SLEEP_QUOTES;
     return values;
   }();
   static constexpr auto STATUS_BAR_CLOCK_VALUES = [] {
@@ -210,6 +213,10 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
       StrId::STR_TIME_TO_SLEEP, &CrossPointSettings::sleepTimeoutMinutes,
       {CrossPointSettings::MIN_SLEEP_TIMEOUT_MINUTES, CrossPointSettings::MAX_SLEEP_TIMEOUT_MINUTES, 1},
       "sleepTimeoutMinutes", StrId::STR_CAT_SYSTEM));
+  emit(SettingInfo::Enum(StrId::STR_FERN_AUTO_OFF, &CrossPointSettings::autoPowerOff,
+                         {StrId::STR_STATE_OFF, StrId::STR_FERN_OFF_1H, StrId::STR_FERN_OFF_4H, StrId::STR_FERN_OFF_12H,
+                          StrId::STR_FERN_OFF_1D, StrId::STR_FERN_OFF_3D},
+                         "autoPowerOff", StrId::STR_CAT_SYSTEM));
   emit(SettingInfo::Toggle(StrId::STR_SHOW_HIDDEN_FILES, &CrossPointSettings::showHiddenFiles, "showHiddenFiles",
                            StrId::STR_CAT_SYSTEM));
   emit(SettingInfo::Toggle(StrId::STR_SHOW_FILE_EXTENSIONS, &CrossPointSettings::showFileExtensions,

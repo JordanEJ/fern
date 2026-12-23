@@ -12,8 +12,10 @@
 #include <HalGPIO.h>
 #include <HalStorage.h>
 #include <I18n.h>
+#include <JpegToBmpConverter.h>
 #include <Memory.h>
 #include <PNGdec.h>
+#include <PngToBmpConverter.h>
 #include <Xtc.h>
 
 #include <algorithm>
@@ -28,6 +30,7 @@
 #include "CrossPointState.h"
 #include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
+#include "fern/SleepScreens.h"
 #include "fern/StatusBar.h"
 #include "fontIds.h"
 #include "images/MoonIcon.h"
@@ -488,8 +491,9 @@ HalFile findNextSleepCandidate(HalFile& dir, const SleepRecentKind recentKind, c
     if (name[0] == '\0' || name[0] == '.') continue;
 
     const bool isBmp = FsHelpers::hasBmpExtension(name);
-    const bool isPng = recentKind == SleepRecentKind::Overlay && FsHelpers::hasPngExtension(std::string_view{name});
-    if (!isBmp && !isPng) {
+    const bool isPng = FsHelpers::hasPngExtension(std::string_view{name});
+    const bool isJpg = recentKind == SleepRecentKind::Standard && FsHelpers::hasJpgExtension(std::string_view{name});
+    if (!isBmp && !isPng && !isJpg) {
       LOG_DBG("SLP", "Skipping unsupported sleep image: %s", name);
       continue;
     }
@@ -501,6 +505,10 @@ HalFile findNextSleepCandidate(HalFile& dir, const SleepRecentKind recentKind, c
 
 bool isValidSleepCandidate(HalFile& file, const char* name) {
   if (FsHelpers::hasPngExtension(std::string_view{name})) return isValidPngHeader(file);
+  if (FsHelpers::hasJpgExtension(std::string_view{name})) {
+    uint8_t magic[2] = {};
+    return file.read(magic, 2) == 2 && magic[0] == 0xFF && magic[1] == 0xD8;
+  }
   Bitmap bitmap(file);
   return bitmap.parseHeaders() == BmpReaderError::Ok;
 }
@@ -805,20 +813,33 @@ void SleepActivity::onEnter() {
       } else {
         return renderCustomSleepScreen();
       }
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::CLOCK):
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::CLOCK_LEAF):
+      renderBlankSleepScreen();
+      if (!fern::drawSleepClock(renderer, SETTINGS.sleepScreen == CrossPointSettings::CLOCK_LEAF)) break;
+      return renderer.displayBuffer(kSleepClean);
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::QUOTE):
+      renderBlankSleepScreen();
+      if (!fern::drawSleepQuote(renderer)) break;
+      return renderer.displayBuffer(kSleepClean);
     default:
-      return renderDefaultSleepScreen();
+      break;
   }
+  renderDefaultSleepScreen();
 }
 
 bool SleepActivity::renderCustomSleepBmp(const std::string& path) const {
   HalFile file;
   if (!Storage.openFileForRead("SLP", path, file)) return false;
+  const bool isPng = FsHelpers::hasPngExtension(path);
+  const bool isJpg = FsHelpers::hasJpgExtension(path);
+  const bool isBmp = !isPng && !isJpg;
   Bitmap source(file);
-  if (source.parseHeaders() != BmpReaderError::Ok) return false;
+  if (isBmp && source.parseHeaders() != BmpReaderError::Ok) return false;
   LOG_DBG("SLP", "Loading: %s", path.c_str());
 
   const bool thresholds = useOriginalCoverThresholds(renderer);
-  const bool screenReady = source.getWidth() == renderer.getScreenWidth() &&
+  const bool screenReady = isBmp && source.getWidth() == renderer.getScreenWidth() &&
                            source.getHeight() == renderer.getScreenHeight() && source.hasNativePalette();
   if (screenReady) {
     renderBitmapSleepScreen(source);
@@ -832,13 +853,16 @@ bool SleepActivity::renderCustomSleepBmp(const std::string& path) const {
                           '|' + std::to_string(renderer.getScreenWidth()) + 'x' +
                           std::to_string(renderer.getScreenHeight()) + (crop ? "|c" : "|f") +
                           (thresholds ? std::string("|t") + panelGrayLevelsTag() : "") +
-                          (source.hasNativePalette() ? "|n" : "");
+                          (isBmp && source.hasNativePalette() ? "|n" : "");
   const std::string cachePath = "/.crosspoint/sleep_" + std::to_string(std::hash<std::string>{}(key)) + ".bmp";
   if (!Storage.exists(cachePath.c_str())) {
     const std::string tmpPath = cachePath + ".tmp";
     HalFile out;
+    file.seek(0);
     bool ok = Storage.openFileForWrite("SLP", tmpPath, out) &&
-              BmpToBmpConverter::bmpFileToBmpStream(file, out, crop, thresholds);
+              (isJpg   ? JpegToBmpConverter::jpegFileToBmpStream(file, out, crop, thresholds)
+               : isPng ? PngToBmpConverter::pngFileToBmpStream(file, out, crop, thresholds)
+                       : BmpToBmpConverter::bmpFileToBmpStream(file, out, crop, thresholds));
     if (out.isOpen()) ok = out.close() && ok;
     ok = ok && Storage.rename(tmpPath.c_str(), cachePath.c_str());
     if (!ok) Storage.remove(tmpPath.c_str());
@@ -852,6 +876,10 @@ bool SleepActivity::renderCustomSleepBmp(const std::string& path) const {
     }
     cached.close();
     Storage.remove(cachePath.c_str());
+  }
+  if (!isBmp) {
+    LOG_ERR("SLP", "Cannot convert %s", path.c_str());
+    return false;
   }
   LOG_ERR("SLP", "Sleep image conversion failed; drawing %s directly", path.c_str());
 

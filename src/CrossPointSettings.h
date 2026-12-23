@@ -31,6 +31,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     QUICK_RESUME = 6,
     TRANSPARENT_CUSTOM = 7,
     COVER_TRANSPARENT = 8,
+    CLOCK = 9,
+    CLOCK_LEAF = 10,
+    QUOTE = 11,
     SLEEP_SCREEN_MODE_COUNT
   };
   enum SLEEP_SCREEN_COVER_MODE { FIT = 0, CROP = 1, SLEEP_SCREEN_COVER_MODE_COUNT };
@@ -333,6 +336,12 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t paragraphAlignment = JUSTIFIED;
   // Auto-sleep timeout setting (default 10 minutes). Legacy sleepTimeout enum values are migration-only.
   uint8_t sleepTimeoutMinutes = 10;
+  // Hours asleep before the reader stops waking itself; index into AUTO_POWER_OFF_HOURS
+  static constexpr uint8_t AUTO_POWER_OFF_HOURS[] = {0, 1, 4, 12, 24, 72};
+  uint8_t autoPowerOff = 0;
+  uint8_t getAutoPowerOffHours() const {
+    return autoPowerOff < sizeof(AUTO_POWER_OFF_HOURS) ? AUTO_POWER_OFF_HOURS[autoPowerOff] : 0;
+  }
   // E-ink refresh frequency (default 15 pages)
   uint8_t refreshFrequency = REFRESH_15;
   uint8_t hyphenationEnabled = 0;

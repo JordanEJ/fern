@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-#include "BleSettingsActivity.h"
+#include "BluetoothActivity.h"
 #include "CrossPointSettings.h"
 #include "DeviceActivity.h"
 #include "apps/InstalledAppsActivity.h"
@@ -95,7 +95,7 @@ void SettingsListActivity::openSection(const SettingsSection section) {
   std::unique_ptr<Activity> activity;
   switch (section) {
     case SettingsSection::Bluetooth:
-      activity = makeUniqueNoThrow<BleSettingsActivity>(renderer, mappedInput);
+      activity = makeUniqueNoThrow<BluetoothActivity>(renderer, mappedInput);
       break;
     case SettingsSection::Apps:
       activity = makeUniqueNoThrow<InstalledAppsActivity>(renderer, mappedInput);

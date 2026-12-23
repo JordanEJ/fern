@@ -6,6 +6,11 @@
 
 namespace fui = freeink::ui;
 
+namespace {
+// Indices into home_button::FIELDS. Double tap (1) is left out for now.
+constexpr int SHOWN[] = {0, 2};
+}  // namespace
+
 bool HomeButtonSettingsActivity::handleCustomInput() {
   return optionPopup.handleInput(mappedInput, [this] { requestUpdate(); });
 }
@@ -15,7 +20,8 @@ void HomeButtonSettingsActivity::activateIndex(int index) {
   mappedInput.resetHomeButtonInput();
   app.clearTapFlash();
   nav.selected = index;
-  const auto field = home_button::FIELDS[index];
+  const int gesture = SHOWN[index];
+  const auto field = home_button::FIELDS[gesture];
   const uint8_t value = SETTINGS.*field;
   // Every action but account sync, which this system leaves out for now.
   std::vector<uint8_t> actions;
@@ -27,7 +33,7 @@ void HomeButtonSettingsActivity::activateIndex(int index) {
     actions.push_back(action);
     labels.push_back(I18N.get(home_button::ACTION_LABELS[action]));
   }
-  optionPopup.show(I18N.get(home_button::GESTURE_LABELS[index]), labels.data(), static_cast<int>(labels.size()), current,
+  optionPopup.show(I18N.get(home_button::GESTURE_LABELS[gesture]), labels.data(), static_cast<int>(labels.size()), current,
                    [field, actions](const int selected) {
                      SETTINGS.*field = actions[static_cast<size_t>(selected)];
                      SETTINGS.saveToFile();
@@ -46,9 +52,9 @@ void HomeButtonSettingsActivity::buildScreen(UiScreen& screen) {
                                                 static_cast<int16_t>(metrics.buttonHintsHeight), 0});
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
   for (int i = 0; i < listCount(); ++i) {
-    rows[i].label = I18N.get(home_button::GESTURE_LABELS[i]);
+    rows[i].label = I18N.get(home_button::GESTURE_LABELS[SHOWN[i]]);
     rows[i].actionValue = static_cast<int16_t>(i);
-    const uint8_t value = SETTINGS.*home_button::FIELDS[i];
+    const uint8_t value = SETTINGS.*home_button::FIELDS[SHOWN[i]];
     rows[i].value = value < static_cast<uint8_t>(HomeButtonAction::Count) ? I18N.get(home_button::ACTION_LABELS[value])
                                                                           : I18N.get(home_button::ACTION_LABELS[0]);
   }

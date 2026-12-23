@@ -554,8 +554,9 @@ int LuaApp::lRect(lua_State* state) {
   const int radius = std::clamp(optInt(state, 5, "radius", 0), 0, std::min(w, h) / 2);
   const int line = std::clamp(optInt(state, 5, "line", fill ? 0 : 2), 0, 20);
   const GfxRenderer& renderer = self(state).renderer;
+  const bool topOnly = std::strcmp(optString(state, 5, "corners", "all"), "top") == 0;
   if (fill && radius > 0) {
-    renderer.fillRoundedRect(x, y, w, h, radius, colorFor(fill));
+    renderer.fillRoundedRect(x, y, w, h, radius, true, true, !topOnly, !topOnly, colorFor(fill));
   } else if (fill) {
     renderer.fillRectDither(x, y, w, h, colorFor(fill));
   }

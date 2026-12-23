@@ -15,7 +15,7 @@
 #include <cstring>
 
 #include "AboutActivity.h"
-#include "BleSettingsActivity.h"
+#include "BluetoothActivity.h"
 #include "ButtonRemapActivity.h"
 #include "ClearCacheActivity.h"
 #include "ClockSettingsActivity.h"
@@ -54,10 +54,11 @@ bool showOnDevice(const SettingInfo& setting) {
   if (setting.valuePtr == &CrossPointSettings::fadingFix && !CrossPointSettings::fadingFixSupported()) return false;
   // One look for the whole OS.
   if (setting.valuePtr == &CrossPointSettings::uiTheme) return false;
-  // Only matter while a cover is the lock screen.
+  // Only matter while a cover or a photo is the lock screen.
   if ((setting.valuePtr == &CrossPointSettings::sleepScreenCoverMode ||
        setting.valuePtr == &CrossPointSettings::sleepScreenCoverFilter) &&
       SETTINGS.sleepScreen != CrossPointSettings::COVER && SETTINGS.sleepScreen != CrossPointSettings::COVER_CUSTOM &&
+      SETTINGS.sleepScreen != CrossPointSettings::CUSTOM &&
       SETTINGS.sleepScreen != CrossPointSettings::COVER_TRANSPARENT) {
     return false;
   }
@@ -76,7 +77,10 @@ SettingsSection sectionFor(const SettingInfo& setting) {
       setting.valuePtr == &CrossPointSettings::showFileExtensions) {
     return SettingsSection::Library;
   }
-  if (setting.valuePtr == &CrossPointSettings::sleepTimeoutMinutes) return SettingsSection::Display;
+  if (setting.valuePtr == &CrossPointSettings::sleepTimeoutMinutes ||
+      setting.valuePtr == &CrossPointSettings::autoPowerOff) {
+    return SettingsSection::Display;
+  }
   if (setting.category == StrId::STR_CAT_DISPLAY) return SettingsSection::Display;
   if (setting.category == StrId::STR_CAT_READER) return SettingsSection::Reader;
   if (setting.category == StrId::STR_CAT_CONTROLS) return SettingsSection::Controls;
@@ -120,8 +124,9 @@ int displayRank(const SettingInfo& setting) {
   if (setting.valuePtr == &CrossPointSettings::sleepScreenCoverMode) return 3;
   if (setting.valuePtr == &CrossPointSettings::sleepScreenCoverFilter) return 4;
   if (setting.valuePtr == &CrossPointSettings::sleepTimeoutMinutes) return 5;
-  if (setting.valuePtr == &CrossPointSettings::screenInverted) return 6;
-  return 7;
+  if (setting.valuePtr == &CrossPointSettings::autoPowerOff) return 6;
+  if (setting.valuePtr == &CrossPointSettings::screenInverted) return 7;
+  return 8;
 }
 
 // The stored value says when to HIDE the number; the row is a plain on/off for showing it.
@@ -496,9 +501,9 @@ void SettingsActivity::toggleSelectedSetting() {
         break;
       }
       case SettingAction::Bluetooth: {
-        auto activity = makeUniqueNoThrow<BleSettingsActivity>(renderer, mappedInput);
+        auto activity = makeUniqueNoThrow<BluetoothActivity>(renderer, mappedInput);
         if (!activity) {
-          LOG_ERR("SETTINGS", "OOM: BleSettingsActivity");
+          LOG_ERR("SETTINGS", "OOM: BluetoothActivity");
           return;
         }
         startActivityForResult(std::move(activity), resultHandler);

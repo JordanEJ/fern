@@ -56,6 +56,8 @@
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
+#include "fern/SleepScreens.h"
+#include "fern/SleepTimer.h"
 #include "fontIds.h"
 #include "network/CrossPointWebServer.h"
 #include "platform/UsbSerialJtagHandoff.h"
@@ -647,6 +649,9 @@ void enterDeepSleep(bool fromTimeout = false) {
   display.deepSleep();
   Storage.prepareForDeepSleep();
   LOG_DBG("MAIN", "Entering deep sleep");
+  fern::sleeptimer::begin(!isQuickResumeSleep && (SETTINGS.sleepScreen == CrossPointSettings::CLOCK ||
+                                                  SETTINGS.sleepScreen == CrossPointSettings::CLOCK_LEAF));
+  fern::sleeptimer::arm();
 
   powerManager.startDeepSleep(gpio, wakeOnHeldButton);
 }
@@ -694,6 +699,29 @@ void setupDisplayAndFonts(bool seamless = false) {
   sdFontSystem.begin(renderer, smallFontFamily, ui10FontFamily, ui12FontFamily);
 
   LOG_DBG("MAIN", "Fonts setup");
+}
+
+// The reader woke itself: redraw the clock or power off, and sleep again. Never
+// returns, so no light, no radio and no screen but this one. A button press during
+// the redraw wakes the reader as usual.
+[[noreturn]] static void runSleepTimer() {
+  const auto task = fern::sleeptimer::next();
+  if (task != fern::sleeptimer::Task::None) {
+    setupDisplayAndFonts(true);
+    bool drawn = true;
+    if (task == fern::sleeptimer::Task::PowerOff) {
+      fern::drawPoweredOff(renderer);
+    } else {
+      drawn = fern::drawSleepClock(renderer, SETTINGS.sleepScreen == CrossPointSettings::CLOCK_LEAF);
+    }
+    if (drawn) renderer.displayBuffer(HalDisplay::HALF_REFRESH);
+    display.deepSleep();
+  }
+  halTiltSensor.deepSleep();
+  Storage.prepareForDeepSleep();
+  fern::sleeptimer::arm();
+  powerManager.startDeepSleep(gpio, /*wakeOnHeldButton=*/true);
+  esp_restart();
 }
 
 void setup() {
@@ -771,6 +799,12 @@ void setup() {
   // We need 6 open files concurrently when parsing a new chapter
   if (!Storage.begin()) {
     LOG_ERR("MAIN", "SD card initialization failed");
+    if (fern::sleeptimer::isWake()) {
+      // Nobody is here to see the error; stay asleep and try again next time.
+      Storage.prepareForDeepSleep();
+      fern::sleeptimer::arm();
+      powerManager.startDeepSleep(gpio, /*wakeOnHeldButton=*/true);
+    }
     setupDisplayAndFonts(isSilentReboot);
     activityManager.goToFullScreenMessage("SD card error", EpdFontFamily::BOLD);
     return;
@@ -798,6 +832,7 @@ void setup() {
   // Push the saved timezone's POSIX rule into the clock (migrating the legacy
   // UTC-offset setting on first boot after the update).
   timezones::applyToClock();
+  if (fern::sleeptimer::isWake()) runSleepTimer();
   RECENT_BOOKS.loadFromFile();
   I18N.setLanguage(static_cast<Language>(SETTINGS.language));
   KOREADER_STORE.loadFromFile();
@@ -833,6 +868,7 @@ void setup() {
           !(FREEINK_DEVICE_PICCO && gpio.isUsbConnected())) {
         LOG_DBG("MAIN", "Power-button wake not held for %lu ms, sleeping", WAKE_HOLD_MS);
         Storage.prepareForDeepSleep();
+        fern::sleeptimer::arm();  // The clock on the lock screen keeps going.
         powerManager.startDeepSleep(gpio);
       }
       break;

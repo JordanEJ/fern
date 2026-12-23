@@ -75,7 +75,7 @@ A text's `y` is the middle of its line. There is no scrolling: use pages.
 | `ink.paragraph(x, y, width, text, options)` returns the y below it | `size`, `bold`, `lines`; here `y` is the top |
 | `ink.textWidth(text, options)` | `size`, `bold` |
 | `ink.line(x1, y1, x2, y2, thickness)` | |
-| `ink.rect(x, y, w, h, options)` | `fill` = `"black"`, `"dark"`, `"gray"`, `"white"`; `line` thickness; `radius` |
+| `ink.rect(x, y, w, h, options)` | `fill` = `"black"`, `"dark"`, `"gray"`, `"white"`; `line` thickness; `radius`; `corners = "top"` rounds only the top of a filled one |
 | `ink.circle(x, y, radius, options)` | `fill`, `line` |
 | `ink.image(file, x, y, maxWidth, maxHeight)` | a BMP in the app's folder |
 | `ink.button { x, y, w, h, label, dark, size, onTap, value }` | `onTap` receives `value` |

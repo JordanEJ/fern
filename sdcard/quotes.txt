@@ -1,0 +1,15 @@
+# Lock screen quotes. One per line:   quote | author
+# Lines starting with # are ignored. Up to 399 characters a line; short ones look best.
+Little strokes fell great oaks. | Benjamin Franklin
+Lost time is never found again. | Benjamin Franklin
+No thing great is created suddenly, any more than a bunch of grapes or a fig. | Epictetus
+First say to yourself what you would be; and then do what you have to do. | Epictetus
+While we are postponing, life speeds by. | Seneca
+Nothing great was ever achieved without enthusiasm. | Ralph Waldo Emerson
+If you have built castles in the air, your work need not be lost; that is where they should be. Now put the foundations under them. | Henry David Thoreau
+Keep the faculty of effort alive in you by a little gratuitous exercise every day. | William James
+The great thing, then, in all education, is to make our nervous system our ally instead of our enemy. | William James
+If there is no struggle, there is no progress. | Frederick Douglass
+Far better it is to dare mighty things, to win glorious triumphs, even though checkered by failure. | Theodore Roosevelt
+We are what we repeatedly do. Excellence, then, is not an act but a habit. | Will Durant
+The journey of a thousand li commenced with a single step. | Laozi
