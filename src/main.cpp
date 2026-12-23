@@ -21,6 +21,9 @@
 #include <VectorFontSupport.h>
 #include <WiFi.h>
 #include <XteinkDetect.h>
+#if FREEINK_DEVICE_EEGO_A4 && !defined(SIMULATOR)
+#include <driver/gpio.h>
+#endif
 #ifdef CROSSPOINT_PACKED_BUILTIN_FONTS
 #include <BuiltinFontsShared.generated.h>
 #else
@@ -647,6 +650,7 @@ void enterDeepSleep(bool fromTimeout = false) {
 
   halTiltSensor.deepSleep();
   display.deepSleep();
+  fern::sleeptimer::logSleep(powerManager.getBatteryPercentage());
   Storage.prepareForDeepSleep();
   LOG_DBG("MAIN", "Entering deep sleep");
   using fern::sleeptimer::Redraw;
@@ -733,7 +737,20 @@ void setupDisplayAndFonts(bool seamless = false) {
   esp_restart();
 }
 
+// GPIO4 keeps the A4 powered, and deep sleep leaves it held HIGH. holdPowerRails() releases that hold
+// before it drives the pin, so the pin floats for a moment. A person holding the power button hides
+// that, but a timed wake on battery would lose power. Drive the pin first, while it is still held.
+static void keepPowerThroughWake() {
+#if FREEINK_DEVICE_EEGO_A4 && !defined(SIMULATOR)
+  const int8_t latch = BoardConfig::ACTIVE.power.latch0;
+  gpio_set_level(static_cast<gpio_num_t>(latch), HIGH);
+  pinMode(latch, OUTPUT);
+  digitalWrite(latch, HIGH);
+#endif
+}
+
 void setup() {
+  keepPowerThroughWake();
   BoardConfig::holdPowerRails();
 
 #ifdef ENABLE_SERIAL_LOG
@@ -842,6 +859,7 @@ void setup() {
   // UTC-offset setting on first boot after the update).
   timezones::applyToClock();
   if (fern::sleeptimer::isWake()) runSleepTimer();
+  fern::sleeptimer::logStart(powerManager.getBatteryPercentage());
 #if !defined(SIMULATOR)
   if (halClock.wasStopped() && SETTINGS.clockHasBeenSynced) {
     SETTINGS.clockHasBeenSynced = 0;  // the next Wi-Fi connection sets the clock again
