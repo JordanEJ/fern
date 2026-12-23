@@ -11,6 +11,7 @@
 
 #include <algorithm>
 
+#include "apps/AppsActivity.h"
 #include "Activity.h"
 #include "CrossPointSettings.h"
 #include "HapticFeedback.h"
@@ -23,6 +24,7 @@
 #include "components/UiAppHelpers.h"
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
+#include "home/FernHomeActivity.h"
 #include "home/HomeActivity.h"
 #include "library/LibraryListActivity.h"
 #include "network/CrossPointWebServerActivity.h"
@@ -58,7 +60,12 @@ void ActivityManager::begin() {
   // (~3.5KB on Xtensa) with the scan converter's FT_RENDER_POOL_SIZE (4KB)
   // stack-resident band pool on top — a measured ~8KB peak that trips the
   // canary on an 8KB stack. Vector-font boards all have PSRAM-class RAM.
+#if FREEINK_DEVICE_EEGO_A4
+  // Lua apps draw on this task as well. lib/lua54/library.json limits how deep a script can nest to fit.
+  constexpr uint32_t renderTaskStackBytes = 24 * 1024;
+#else
   constexpr uint32_t renderTaskStackBytes = 16384;
+#endif
 #else
   constexpr uint32_t renderTaskStackBytes = 8192;
 #endif
@@ -134,8 +141,12 @@ void ActivityManager::loop() {
       if (currentActivity->handleHomeGesture()) {
         return;
       }
-      goHome();
-      return;
+      // Home leaves a book for the launcher; everywhere else it is Back.
+      if (currentActivity->isReaderActivity()) {
+        goHome();
+        return;
+      }
+      mappedInput.homeAsBack();
     }
 
     // Tap-first control-center entry: a tap on the status-bar band of the
@@ -338,6 +349,8 @@ void ActivityManager::goToPlugins() {
   replaceActivity(std::make_unique<PluginCatalogActivity>(renderer, mappedInput, /*rootMode=*/true));
 }
 
+void ActivityManager::goToApps() { replaceActivity(std::make_unique<AppsActivity>(renderer, mappedInput)); }
+
 void ActivityManager::goToReader(std::string path, const bool allowFastInitialRefresh) {
   if (path.empty()) {
     goToFileBrowser("/");
@@ -392,7 +405,7 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefr
   // EEGO A4: after a gray reader page, a fast refresh leaves the page ghosting
   // in Home's dithered areas.
   if (BoardConfig::isEegoA4() && isReaderActivity()) cleanInitialRefresh = true;
-  replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, initialMenuItem, cleanInitialRefresh));
+  replaceActivity(std::make_unique<FernHomeActivity>(renderer, mappedInput, cleanInitialRefresh));
 }
 void ActivityManager::goToCrashReport() { replaceActivity(std::make_unique<CrashActivity>(renderer, mappedInput)); }
 

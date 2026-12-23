@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "activities/Activity.h"
+#include "components/ListPager.h"
 #include "components/UiAppHost.h"
 #include "util/ButtonNavigator.h"
 
@@ -109,9 +110,12 @@ class WifiSelectionActivity final : public Activity, private UiAppHost {
   // Viewport memory (top/visibleRows) for the network list; `selected` is
   // mirrored from selectedNetworkIndex at build/move time.
   freeink::ui::ListNav listNav;
+  ListPager pager;
 
   static void listScreen(UiScreen& screen, void* user);
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
+  static void onPageEvent(const freeink::ui::ActionEvent& event, void* user);
+  void turnPage(int delta);
   static void onScanEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onPromptEvent(const freeink::ui::ActionEvent& event, void* user);
   void buildListScreen(UiScreen& screen);

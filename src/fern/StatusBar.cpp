@@ -1,0 +1,97 @@
+#include "StatusBar.h"
+
+#include <GfxRenderer.h>
+#include <HalClock.h>
+#include <HalGPIO.h>
+#include <HalPowerManager.h>
+
+#include <algorithm>
+#include <cstdio>
+
+#include "CrossPointSettings.h"
+#include "fern/NamePlateArt.h"
+#include "fontIds.h"
+
+namespace fern {
+namespace {
+constexpr int PILL_W = 38;
+constexpr int PILL_H = 18;
+constexpr int LOW_BATTERY = 20;
+}  // namespace
+
+int drawTextOnLine(const GfxRenderer& renderer, const int fontId, int x, const int centerY, const char* text,
+                   const bool centered, const bool bold, const bool black) {
+  const auto style = bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+  const int width = renderer.getTextWidth(fontId, text, style);
+  if (centered) x -= width / 2;
+  int y = centerY - renderer.getLineHeight(fontId) / 2;
+  const auto font = renderer.getFontMap().find(fontId);
+  if (font != renderer.getFontMap().end()) {
+    if (const auto cap = font->second.getGlyph('H', style)) {
+      y = centerY - renderer.getFontAscenderSize(fontId) + static_cast<int>(cap->top) -
+          static_cast<int>(cap->height) / 2;
+    }
+  }
+  renderer.drawText(fontId, x, y, text, black, style);
+  return width;
+}
+
+void drawBattery(const GfxRenderer& renderer, const int right, const int centerY) {
+  const int percent = std::min<int>(powerManager.getBatteryPercentage(), 100);
+  const bool charging = gpio.isUsbConnected();
+  const int x = right - PILL_W;
+  const int y = centerY - PILL_H / 2;
+  renderer.drawRoundedRect(x, y, PILL_W, PILL_H, 2, PILL_H / 2, true);
+  constexpr int INSET = 4;
+  constexpr int FULL = PILL_W - 2 * INSET;
+  constexpr int FILL_H = PILL_H - 2 * INSET;
+  if (percent > 0) {
+    const int w = std::max(FILL_H, FULL * percent / 100);
+    renderer.fillRoundedRect(x + INSET, y + INSET, w, FILL_H, FILL_H / 2, Color::Black);
+  }
+  int left = x;
+  if (charging) {
+    // Bolt beside the pill, 14 wide by 20 high.
+    static constexpr uint16_t BOLT[20] = {0x0060, 0x00E0, 0x01E0, 0x03C0, 0x07C0, 0x0F80, 0x0F80, 0x1F00, 0x3FFC, 0x3FF8,
+                                          0x3FF0, 0x03E0, 0x03C0, 0x07C0, 0x0780, 0x0700, 0x0E00, 0x0C00, 0x1800, 0x1000};
+    left -= 20;
+    for (int row = 0; row < 20; ++row) {
+      for (int col = 0; col < 14; ++col) {
+        if ((BOLT[row] >> (13 - col)) & 1) renderer.drawPixel(left + col, centerY - 10 + row, true);
+      }
+    }
+  }
+  const bool always = SETTINGS.hideBatteryPercentage != CrossPointSettings::HIDE_ALWAYS;
+  if (always || (percent < LOW_BATTERY && !charging)) {
+    char text[8];
+    snprintf(text, sizeof(text), "%d%%", percent);
+    drawTextOnLine(renderer, UI_10_FONT_ID, left - 8 - renderer.getTextWidth(UI_10_FONT_ID, text), centerY, text, false);
+  }
+}
+
+void drawClock(const GfxRenderer& renderer, const int x, const bool centered, const int centerY) {
+  char text[10];
+  if (!SETTINGS.clockShowInHeader || !halClock.isAvailable() ||
+      !halClock.formatTime(text, sizeof(text), SETTINGS.clockFormat == 1)) {
+    return;
+  }
+  drawTextOnLine(renderer, UI_10_FONT_ID, x, centerY, text, centered);
+}
+
+void drawStatusBar(const GfxRenderer& renderer) {
+  drawClock(renderer, STATUS_LEFT, false);
+  drawBattery(renderer, renderer.getScreenWidth() - (552 - STATUS_RIGHT));
+}
+
+void drawNamePlate(const GfxRenderer& renderer) {
+  constexpr int ROW_BYTES = (art::WORDMARK_LARGE_W + 7) / 8;
+  const int left = (renderer.getScreenWidth() - art::WORDMARK_LARGE_W) / 2;
+  const int top = (renderer.getScreenHeight() - art::WORDMARK_LARGE_H) / 2;
+  for (int y = 0; y < art::WORDMARK_LARGE_H; ++y) {
+    for (int x = 0; x < art::WORDMARK_LARGE_W; ++x) {
+      if ((art::WORDMARK_LARGE[y * ROW_BYTES + (x >> 3)] >> (7 - (x & 7))) & 1) renderer.drawPixel(left + x, top + y);
+    }
+  }
+}
+
+}  // namespace fern

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
 #if FREEINK_CAP_TOUCH
@@ -24,6 +25,8 @@ void UiListActivity::onEnter() {
   activeNav().reset();
   resetUi();
   app.on(ACTION_ROW, &UiListActivity::rowActionTrampoline, this);
+  app.on(ACTION_PAGE, &UiListActivity::pageActionTrampoline, this);
+  pager.reset();
 #if FREEINK_CAP_TOUCH
   revealedIndex.store(-1);
   app.on(ACTION_SWIPE_DELETE, &UiListActivity::swipeDeleteTrampoline, this);
@@ -34,6 +37,31 @@ void UiListActivity::onEnter() {
 
 void UiListActivity::screenTrampoline(UiScreen& screen, void* user) {
   static_cast<UiListActivity*>(user)->buildScreen(screen);
+}
+
+void UiListActivity::pageActionTrampoline(const fui::ActionEvent& event, void* user) {
+  auto* self = static_cast<UiListActivity*>(user);
+  self->app.clearTapFlash();
+  self->turnPage(event.value);
+}
+
+void UiListActivity::turnPage(const int delta) {
+#if FREEINK_CAP_TOUCH
+  closeSwipeDelete();
+#endif
+  pager.turn(delta);
+  requestUpdate();
+}
+
+bool UiListActivity::sideKeysTurnPages() {
+  return BoardConfig::hasTouch() && SETTINGS.shortPwrBtn != CrossPointSettings::PWR_CONFIRM;
+}
+
+bool UiListActivity::handlePageKeys() {
+  if (!sideKeysTurnPages()) return false;
+  buttonNavigator.onNextPress([this] { turnPage(1); });
+  buttonNavigator.onPreviousPress([this] { turnPage(-1); });
+  return true;
 }
 
 void UiListActivity::rowActionTrampoline(const fui::ActionEvent& event, void* user) {
@@ -174,15 +202,10 @@ void UiListActivity::loop() {
   if (handleButtons()) return;
   if (routeListTouch()) return;
 
-  // Swipes scroll the viewport; the selection stays put (it may scroll
-  // off-screen) and button navigation pulls the view back to it.
+  // A swipe in either direction turns a whole page.
   const auto swipe = mappedInput.wasSwipe();
-  if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down) {
-    auto& n = activeNav();
-    const int delta = swipe == MappedInputManager::SwipeDir::Up ? n.inputPageRows() : -n.inputPageRows();
-    LOG_DBG("LIST", "%s swipe delta=%d count=%d", name.c_str(), delta, listCount());
-    n.requestScroll(delta);
-    requestUpdate();
+  if (swipe != MappedInputManager::SwipeDir::None) {
+    turnPage(swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Left ? 1 : -1);
     return;
   }
 
@@ -190,6 +213,7 @@ void UiListActivity::loop() {
 }
 
 void UiListActivity::navigateButtons() {
+  if (handlePageKeys()) return;
   buttonNavigator.onNextPress(
       [this] { moveSelectionTo(ButtonNavigator::nextIndex(activeNav().selected, listCount())); });
   buttonNavigator.onPreviousPress(
@@ -210,28 +234,8 @@ void UiListActivity::navigateButtons() {
 }
 
 void UiListActivity::syncListViewport(UiScreen& screen, fui::ListProps& props, const int selectionOffset) {
-  props.toggleCheckbox = true;
-  props.toggleWidth = 28;
-  props.toggleHeight = 28;
-  props.partialTrailingRow = true;
-  auto& n = activeNav();
-  const int prevTop = n.top;
-  const bool trusted = n.trusts(listCount());
-  const int drawn = n.drawnRows;
-
-  screen.syncListViewport(n, props, listCount(), selectionOffset);
-
-  // When the selection is already visible in the current viewport (based on
-  // the measured drawnRows rather than the unweighted visibleRows estimate),
-  // keep selection-follow anchored instead of jumping to top. Explicit swipe
-  // scrolling clears followPending and must retain its new viewport.
-  if (n.followPending && trusted && drawn > 0) {
-    const int sel = props.selectedIndex;
-    if (sel >= prevTop && sel < prevTop + drawn) {
-      n.top = prevTop;
-      props.topIndex = static_cast<uint16_t>(prevTop);
-    }
-  }
+  pager.sync(screen, activeNav(), props, listCount(), ACTION_PAGE, !sideKeysTurnPages() || marksCurrentRow(),
+             selectionOffset);
 }
 
 void UiListActivity::drawChrome() {
@@ -246,6 +250,15 @@ void UiListActivity::drawFooter() {
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }
 
+void UiListActivity::renderPagedList(const int clearTop) {
+  renderUi();
+  for (int pass = 0; pager.consumeRebuild(activeNav()) && pass < 8; ++pass) {
+    renderer.fillRect(0, clearTop, renderer.getScreenWidth(), renderer.getScreenHeight() - clearTop, false);
+    renderUi();
+  }
+  pager.draw(renderer);
+}
+
 void UiListActivity::render(RenderLock&&) {
   renderer.clearScreen();
   drawChrome();
@@ -254,12 +267,14 @@ void UiListActivity::render(RenderLock&&) {
   // estimate ListNav plans with. list() reports the real layout back
   // (ListNav::onListRendered); when the selection landed past the drawn rows
   // the nav advanced the viewport and asked for another build. Bounded: top
-  // strictly advances toward the selection each pass.
-  for (int pass = 0; activeNav().consumeRebuildNeeded() && pass < 8; ++pass) {
+  // strictly advances toward the selection each pass. A first page that turns
+  // out not to hold every row also builds again, now with the page buttons.
+  for (int pass = 0; pager.consumeRebuild(activeNav()) && pass < 8; ++pass) {
     renderer.clearScreen();
     drawChrome();
     renderUi();
   }
+  pager.draw(renderer);
   drawFooter();
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }

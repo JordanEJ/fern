@@ -3182,7 +3182,10 @@ void EpubReaderActivity::handleOverlayInput() {
   // from what is visible; on touch boards only the viewport moves.
   const auto pageList = [this, count, pageRows, &fastRedraw](int direction) {
     if (count <= 0) return;
-    const bool moved = toolbarUi->nav().scrollBy(direction * pageRows, count);
+    // The panel snaps top to whole pages, so any row of the wanted page will do.
+    const int wantedTop = toolbarUi->nav().top + direction * pageRows;
+    const bool moved = wantedTop >= 0 && wantedTop < count;
+    if (moved) toolbarUi->nav().top = wantedTop;
     if (panelCursorShown) {
       panelIndex = std::clamp(panelIndex + direction * pageRows, 0, count - 1);
       fastRedraw();
@@ -3204,14 +3207,10 @@ void EpubReaderActivity::handleOverlayInput() {
       }
       return;
     }
+    case ReaderToolbarUi::Event::Page:
+      pageList(routed.value);
+      return;
     case ReaderToolbarUi::Event::Row:
-      // A tap on the right-edge strip pages the sheet instead (upper half =
-      // previous page, lower half = next): swipes are unreliable on etched
-      // glass, and a long contents list needs a fast way through.
-      if (routed.x >= renderer.getScreenWidth() - 44) {
-        pageList(routed.y >= renderer.getScreenHeight() - (renderer.getScreenHeight() * 62) / 200 ? 1 : -1);
-        return;
-      }
       panelIndex = routed.value;
       panelCursorShown = false;
       activateRow();

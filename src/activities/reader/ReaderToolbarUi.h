@@ -24,7 +24,7 @@ class MappedInputManager;
 // clears the screen: the page stays visible around the chrome.
 class ReaderToolbarUi : public UiAppHost {
  public:
-  enum class Event { None = 0, Dismiss = 1, Tool = 2, PrevChapter = 3, NextChapter = 4, Scrub = 5, Row = 6 };
+  enum class Event { None = 0, Dismiss = 1, Tool = 2, PrevChapter = 3, NextChapter = 4, Scrub = 5, Row = 6, Page = 7 };
 
   struct Model {
     bool panel = false;  // false = toolbar, true = a Contents/Text/More panel
@@ -49,7 +49,7 @@ class ReaderToolbarUi : public UiAppHost {
 
   struct Routed {
     Event event = Event::None;
-    int value = 0;        // Tool: tool index; Row: row index
+    int value = 0;        // Tool: tool index; Row: row index; Page: -1 or +1
     int permille = -1;    // Scrub: 0..1000 along the track
     bool routed = false;  // the gate was open and a touch frame was routed
     int x = 0;            // touch position of the routed frame (logical px)
@@ -69,9 +69,7 @@ class ReaderToolbarUi : public UiAppHost {
   Routed route(const MappedInputManager& input);
 
   // Panel list selection/viewport, shared with the reader's input handling.
-  // The same fui::ListNav the list-menu screens use: scrollBy() pages the
-  // viewport (measured page size, no-op detection), the top/selected fields
-  // are the live state, and buildPanel() syncs it into the list each build.
+  // Set top to any row of the wanted page: buildPanel() snaps it to whole pages.
   freeink::ui::ListNav& nav() { return nav_; }
   // Rows one page holds, measured after the first render.
   int visibleRows() const { return nav_.pageRows(); }
@@ -83,6 +81,7 @@ class ReaderToolbarUi : public UiAppHost {
   void buildPanel(UiScreen& screen);
   void buildToolRow(UiScreen& screen, freeink::ui::LayoutAnchor anchor, int16_t sideInset);
 
+  GfxRenderer& renderer_;
   Model model_;
   Routed pending_;
   freeink::ui::ListNav nav_;

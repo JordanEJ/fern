@@ -64,6 +64,7 @@ void UiTabListActivity::moveRingTo(const int ringIndex) {
 }
 
 void UiTabListActivity::navigateButtons() {
+  if (handlePageKeys()) return;
   if (mappedInput.wasPressed(MappedInputManager::Button::NavNext) ||
       mappedInput.wasPressed(MappedInputManager::Button::NavPrevious)) {
     navigationStartedOnTabs = ringPos() == 0;
@@ -122,7 +123,7 @@ void UiTabListActivity::buildTabBar(UiScreen& screen) {
   // (slot minus a 4px frame, 8px clearance above the divider) with
   // body-size labels; zero horizontal contentInset disables the tabBar's
   // label-width shrink.
-  const bool tabsFocused = ringPos() == 0;
+  const bool tabsFocused = ringPos() == 0 && !sideKeysTurnPages();
   if (metrics.tabPillFullSlot) {
     tabProps.text = screen.theme().bodyText;
     tabProps.tabInset = fui::Insets{4, 4, 7, 4};

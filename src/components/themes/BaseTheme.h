@@ -284,7 +284,8 @@ class BaseTheme {
                                       freeink::ui::HeaderProps& props);
   // Shared clock/battery positioning copied from Lyra (all themes),
   // without changing the header or content height.
-  static constexpr int HEADER_STATUS_TOP = 10;
+  static constexpr int HEADER_TITLE_DROP = 13;
+  static constexpr int HEADER_STATUS_TOP = 20;
   static constexpr int HEADER_STATUS_HEIGHT = 20;
   static constexpr int HEADER_STATUS_EDGE_INSET = 22;
   static int headerStatusInset();

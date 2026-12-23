@@ -21,6 +21,7 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
+#include "fern/StatusBar.h"
 #include "components/icons/headerIcons.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/search32.h"
@@ -805,6 +806,7 @@ bool LibraryListActivity::handleButtons() {
 }
 
 void LibraryListActivity::navigateButtons() {
+  if (handlePageKeys()) return;
   const int count = listCount();
   if (mappedInput.wasPressed(MappedInputManager::Button::NavNext) ||
       mappedInput.wasPressed(MappedInputManager::Button::NavPrevious)) {
@@ -998,6 +1000,7 @@ void LibraryListActivity::buildHeader(UiScreen& screen) {
                                                          frameRect.width, static_cast<int16_t>(metrics.headerHeight)},
                                                header);
   fui::header(screen.frame(), band, header);
+  fern::drawStatusBar(renderer);
 }
 
 void LibraryListActivity::buildScreen(UiScreen& screen) {
@@ -1005,7 +1008,8 @@ void LibraryListActivity::buildScreen(UiScreen& screen) {
   // The position readout owns the line above the hints; rows must not overlap
   // it.
   constexpr int READOUT_GAP = 4;  // the list's fold sits just above the readout's line box
-  const int16_t readoutReserved = static_cast<int16_t>(renderer.getLineHeight(SMALL_FONT_ID) + READOUT_GAP);
+  const int16_t readoutReserved =
+      sideKeysTurnPages() ? 0 : static_cast<int16_t>(renderer.getLineHeight(SMALL_FONT_ID) + READOUT_GAP);
   const Rect area = UITheme::getContentArea(renderer);
   const auto bottomInset = static_cast<int16_t>(renderer.getScreenHeight() - area.y - area.height);
   buildHeader(screen);
@@ -1087,7 +1091,8 @@ void LibraryListActivity::render(RenderLock&& lock) {
 }
 
 void LibraryListActivity::drawFooter() {
-  drawPositionReadout();
+  // Page numbers replace the "n/m books" readout where the side keys turn pages.
+  if (!sideKeysTurnPages()) drawPositionReadout();
   drawHoldHelp();
 
   const bool backGoesHome = tabsFocused() && !groupsCollapsed && query.empty();

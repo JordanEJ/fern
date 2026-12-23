@@ -36,3 +36,6 @@ lib/EpdFont/scripts/output/
 sdkconfig.sticky
 sdkconfig.x4pro
 flake.*
+
+# Holds a private API key.
+apps/*/config.json

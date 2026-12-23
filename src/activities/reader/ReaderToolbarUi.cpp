@@ -21,6 +21,7 @@ constexpr fui::ActionId ACTION_PREV = 3;     // scrub row: previous chapter
 constexpr fui::ActionId ACTION_NEXT = 4;     // scrub row: next chapter
 constexpr fui::ActionId ACTION_SCRUB = 5;    // progress track: dragPermille along the book
 constexpr fui::ActionId ACTION_ROW = 6;      // panel list row, value = row index
+constexpr fui::ActionId ACTION_PAGE = 7;     // panel page arrow, value = -1 or +1
 
 // Scrub row: two small round-cornered chapter buttons flanking a thin progress
 // track with a round knob -- the reading page's chrome is light, so the
@@ -42,13 +43,13 @@ constexpr int kPanelHeightMaxPercent = 72;
 constexpr int kLandscapePanelHeightPercent = 88;
 }  // namespace
 
-ReaderToolbarUi::ReaderToolbarUi(GfxRenderer& renderer) : UiAppHost(renderer) {}
+ReaderToolbarUi::ReaderToolbarUi(GfxRenderer& renderer) : UiAppHost(renderer), renderer_(renderer) {}
 
 void ReaderToolbarUi::begin() {
   resetUi();
   pending_ = Routed{};
   nav_.reset();
-  for (fui::ActionId id = ACTION_DISMISS; id <= ACTION_ROW; ++id) {
+  for (fui::ActionId id = ACTION_DISMISS; id <= ACTION_PAGE; ++id) {
     app.on(id, &ReaderToolbarUi::onAction, this);
   }
   app.setScreen(&ReaderToolbarUi::screenFn, this);
@@ -81,7 +82,7 @@ void ReaderToolbarUi::onAction(const fui::ActionEvent& event, void* user) {
   Routed& out = self->pending_;
   out.value = event.value;
   out.permille = event.dragPermille;
-  if (event.action >= ACTION_DISMISS && event.action <= ACTION_ROW) out.event = static_cast<Event>(event.action);
+  if (event.action >= ACTION_DISMISS && event.action <= ACTION_PAGE) out.event = static_cast<Event>(event.action);
   if (out.event == Event::Scrub && event.dragPermille < 0) out.event = Event::None;
   // A handled action repaints through the reader's own fast path, not through
   // app.invalidate(): the page underneath is the reader's to draw.
@@ -278,10 +279,11 @@ void ReaderToolbarUi::buildPanel(UiScreen& screen) {
   // Keep labels and values inside the theme's selection shape.
   listProps_.labelText = tokens.bodyText;
   listProps_.sidePadding = tokens.listSidePadding;
-  // The list band spans the sheet's full width -- the scroll track hugs the
-  // panel edge (theme bezel inset included) exactly like a full-screen list.
+  // The list band spans the sheet's full width.
   // rowInset pulls the rows back to the title's spaceLg alignment.
   listProps_.rowInset = tokens.spaceLg;
+  listProps_.scrollIndicator = false;
+  listProps_.partialTrailingRow = false;
   const fui::Rect listRect = screen.body();
   const int count = std::max(0, model_.itemCount);
   // The nav owns selection + viewport (same fui::ListNav idiom as the list
@@ -290,7 +292,13 @@ void ReaderToolbarUi::buildPanel(UiScreen& screen) {
   nav_.selected = std::clamp(model_.selectedIndex, -1, count - 1);
   nav_.followOnBuild = nav_.selected >= 0;
   nav_.followPending = false;
+  const int wantedTop = std::clamp(nav_.top, 0, std::max(0, count - 1));
+  const bool following = nav_.selected >= 0;
   nav_.syncToProps(listRect, listProps_.rowHeight, rowGap, count, listProps_);
+  // Whole pages: rows never move by less than a page, so the last page may be short.
+  const int perPage = std::max(1, nav_.visibleRows);
+  nav_.top = (following ? nav_.selected.load() : wantedTop) / perPage * perPage;
+  listProps_.topIndex = static_cast<uint16_t>(nav_.top);
 
   // Materialise only the visible window of rows.
   const int windowCount = std::min({nav_.visibleRows, count - nav_.top, kMaxWindow});
@@ -314,17 +322,30 @@ void ReaderToolbarUi::buildPanel(UiScreen& screen) {
     screen.list(listProps_);
   }
 
-  const int pageRows = nav_.pageRows();
-  const int totalPages = pageRows > 0 ? (count + pageRows - 1) / pageRows : 0;
-  if (totalPages > 1) {
-    char buf[16];
-    // The viewport stops at count - pageRows so the last page stays full; a
-    // partly-advanced top is already the next page (7 rows, 5 per page: top 2
-    // is page 2/2, not 1/2).
-    const int page = std::min(totalPages, (nav_.top + pageRows - 1) / pageRows + 1);
-    snprintf(buf, sizeof(buf), "%d/%d", page, totalPages);
-    fui::TextStyle pageStyle = tokens.smallText;
-    pageStyle.align = fui::TextAlign::Right;
-    screen.target().text(pageIndicatorRect_, buf, pageStyle);
+  const int totalPages = (count + perPage - 1) / perPage;
+  if (totalPages <= 1) return;
+  // "‹ 1/3 ›" at the end of the title line, with finger-sized targets around the arrows.
+  const int page = nav_.top / perPage + 1;
+  constexpr int16_t ARROW_W = 56;
+  constexpr int16_t LABEL_W = 64;
+  const fui::Rect line = pageIndicatorRect_;
+  const int16_t right = static_cast<int16_t>(line.x + line.width);
+  const int cy = line.y + line.height / 2;
+  char buf[16];
+  snprintf(buf, sizeof(buf), "%d / %d", page, totalPages);
+  fui::TextStyle pageStyle = tokens.smallText;
+  pageStyle.align = fui::TextAlign::Center;
+  screen.target().text(fui::Rect{static_cast<int16_t>(right - ARROW_W - LABEL_W), line.y, LABEL_W, line.height}, buf,
+                       pageStyle);
+  for (const int side : {-1, 1}) {
+    if (side < 0 ? page <= 1 : page >= totalPages) continue;
+    const auto x = static_cast<int16_t>(side < 0 ? right - 2 * ARROW_W - LABEL_W : right - ARROW_W);
+    screen.frame().hit(fui::Rect{x, static_cast<int16_t>(line.y - 6), ARROW_W, static_cast<int16_t>(line.height + 12)},
+                       ACTION_PAGE, static_cast<int16_t>(side), fui::InputTouch);
+    const int cx = x + ARROW_W / 2;
+    for (int i = -1; i <= 1; ++i) {
+      renderer_.drawLine(cx - side * 4 + i, cy - 9, cx + side * 5 + i, cy);
+      renderer_.drawLine(cx + side * 5 + i, cy, cx - side * 4 + i, cy + 9);
+    }
   }
 }

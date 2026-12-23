@@ -1,0 +1,9 @@
+{
+  "name": "lua54",
+  "version": "5.4.7",
+  "description": "Vendored Lua 5.4.7 embeddable scripting engine. The flags bound C recursion so that a script gets a Lua error where it would overflow the 24 KB render task stack.",
+  "license": "MIT",
+  "build": {
+    "flags": ["-DLUAI_MAXCCALLS=50", "-DMAXCCALLS=80"]
+  }
+}

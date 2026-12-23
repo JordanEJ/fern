@@ -286,7 +286,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // CLOCK_DST_MODE: follow the zone's DST rule, or force it on/off.
   uint8_t clockDst = CLOCK_DST_AUTO;
   // Show the clock opposite the battery in every header band that draws one.
-  uint8_t clockShowInHeader = 0;
+  uint8_t clockShowInHeader = 1;
   // Set once an NTP sync succeeds. Used to skip re-syncing on every WiFi connect.
   // Resetting to 0 (e.g. via the web UI) forces a re-sync on next WiFi connect.
   uint8_t clockHasBeenSynced = 0;
@@ -351,7 +351,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // edited from the OPDS server list; hidden from the on-device Settings screen.
   uint8_t opdsFilenameFormat = 0;
   // Hide battery percentage
-  uint8_t hideBatteryPercentage = HIDE_NEVER;
+  uint8_t hideBatteryPercentage = HIDE_ALWAYS;
   // Long-press page turn button behavior
   uint8_t longPressButtonBehavior = OFF;
   // Long-press Confirm function in EPUB reader (cycles through LONG_PRESS_MENU_FUNCTION values).

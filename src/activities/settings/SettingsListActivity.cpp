@@ -6,6 +6,10 @@
 
 #include <algorithm>
 
+#include "BleSettingsActivity.h"
+#include "CrossPointSettings.h"
+#include "DeviceActivity.h"
+#include "apps/InstalledAppsActivity.h"
 #include "MappedInputManager.h"
 #include "SettingsActivity.h"
 #include "components/UITheme.h"
@@ -16,8 +20,9 @@ namespace fui = freeink::ui;
 namespace {
 constexpr int16_t ICON_SIZE = 32;
 // Row icons, indexed by SettingsSection.
-constexpr const freeink::Icon* SECTION_ICONS[SETTINGS_SECTION_COUNT] = {
-    &icon_settings_32, &icon_smartphone_32, &icon_book_open_32, &icon_pointer_32, &icon_library_32, &icon_wifi_32,
+constexpr const freeink::Icon* SECTION_ICONS[SETTINGS_ROW_COUNT] = {
+    &icon_book_open_32, &icon_sun_32,        &icon_wifi_32,     &icon_bluetooth_32,
+    &icon_blocks_32,    &icon_smartphone_32, &icon_settings_32,
 };
 }  // namespace
 
@@ -48,7 +53,7 @@ void SettingsListActivity::loop() {
 // Rebuilds row labels; call when entering and after a section returns (the
 // UI language may have changed).
 void SettingsListActivity::rebuildRows() {
-  for (size_t i = 0; i < SETTINGS_SECTION_COUNT; ++i) {
+  for (size_t i = 0; i < SETTINGS_ROW_COUNT; ++i) {
     auto& item = rowItems_[i];
     item.label = I18N.get(SETTINGS_SECTION_TITLES[i]);
     item.icon = fui::bitmapFromIcon(*SECTION_ICONS[i]);
@@ -87,12 +92,27 @@ void SettingsListActivity::activateIndex(const int index) {
 
 void SettingsListActivity::openSection(const SettingsSection section) {
   nav.selected = static_cast<int>(section);
-  auto activity = makeUniqueNoThrow<SettingsActivity>(renderer, mappedInput, section);
+  std::unique_ptr<Activity> activity;
+  switch (section) {
+    case SettingsSection::Bluetooth:
+      activity = makeUniqueNoThrow<BleSettingsActivity>(renderer, mappedInput);
+      break;
+    case SettingsSection::Apps:
+      activity = makeUniqueNoThrow<InstalledAppsActivity>(renderer, mappedInput);
+      break;
+    case SettingsSection::Device:
+      activity = makeUniqueNoThrow<DeviceActivity>(renderer, mappedInput);
+      break;
+    default:
+      activity = makeUniqueNoThrow<SettingsActivity>(renderer, mappedInput, section);
+      break;
+  }
   if (!activity) {
     LOG_ERR("SETTINGS", "OOM: SettingsActivity");
     return;
   }
   startActivityForResult(std::move(activity), [this](const ActivityResult&) {
+    SETTINGS.saveToFile();
     rebuildRows();
     // A theme change inside the section must restyle this screen too.
     resetUi();
@@ -104,8 +124,6 @@ void SettingsListActivity::onBackButton() { onGoHome(); }
 
 void SettingsListActivity::drawChrome() {
   const auto& metrics = UITheme::getInstance().getMetrics();
-  // Version rides in the header's trailing label slot: the footer position
-  // conflicts with button hints on non-touch devices.
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
-                 tr(STR_SETTINGS_TITLE), CROSSPOINT_VERSION);
+                 tr(STR_SETTINGS_TITLE));
 }

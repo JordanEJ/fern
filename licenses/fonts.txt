@@ -10,6 +10,16 @@ These notices do not grant permission to use those names for modified fonts.
 Source revisions and font URLs are in lib/EpdFont/scripts/sd-fonts.yaml.
 
 ========================================================================
+Fredoka (the system name on the launcher, boot and lock screens)
+Source: https://github.com/hafontia/Fredoka-One
+========================================================================
+
+Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is included in this file and available with a FAQ at: https://scripts.sil.org/OFL
+
+========================================================================
 Libron
 Source: https://raw.githubusercontent.com/nicoverbruggen/libron/main/LICENSE
 ========================================================================

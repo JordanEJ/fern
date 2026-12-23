@@ -1,5 +1,7 @@
 #include "CatalogScreens.h"
 
+#include "fern/StatusBar.h"
+
 #include <FreeInkUIIcon.h>
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
@@ -65,6 +67,7 @@ void catalogScreenHeader(UiAppHost::UiScreen& screen, const GfxRenderer& rendere
   header.sidePadding = theme.headerSidePadding;
   header.minTouchSize = theme.minTouchSize;
   fui::header(screen.frame(), band, header);
+  fern::drawStatusBar(renderer);
   screen.setContentMarginFromScreen(catalogContentMargin());
 }
 

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
 #include <functional>
 #include <string>
 #include <vector>
@@ -88,6 +89,10 @@ class OptionPopup {
           requestUpdate();
           return true;
         }
+        if (event && event.action == ACTION_MORE) {
+          turnPage(1, requestUpdate);
+          return true;
+        }
         if (event && event.action == ACTION_CHROME) {
           // Taps on the dialog chrome (title, padding) keep the popup open.
           return true;
@@ -118,9 +123,7 @@ class OptionPopup {
 
     const auto swipe = input.wasSwipe();
     if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down) {
-      const int rows = visibleOptions.load();
-      pendingScroll.fetch_add(swipe == MappedInputManager::SwipeDir::Up ? rows : -rows);
-      requestUpdate();
+      turnPage(swipe == MappedInputManager::SwipeDir::Up ? 1 : -1, requestUpdate);
       return true;
     }
 
@@ -136,13 +139,13 @@ class OptionPopup {
     const int count = static_cast<int>(ownedStrings.size());
     if (previous) {
       selectedIndex = (selectedIndex - 1 + count) % count;
-      pendingScroll = 0;
+      pendingPages = 0;
       followSelection = true;
       requestUpdate();
       return true;
     } else if (next) {
       selectedIndex = (selectedIndex + 1) % count;
-      pendingScroll = 0;
+      pendingPages = 0;
       followSelection = true;
       requestUpdate();
       return true;
@@ -250,22 +253,32 @@ class OptionPopup {
         fui::clampI16(std::min<int>(screen.width * 3 / 4, screen.width - metrics.optionPopupDialogSideMargin * 2));
     const int singleOptionHeight = fui::optionDialogHeight(target, props, width);
     const int maxHeight = screen.height - metrics.optionPopupDialogSideMargin * 2;
-    const int visibleCount = std::clamp(1 + (maxHeight - singleOptionHeight) / (props.buttonHeight + props.gap), 1,
-                                        std::min(count, MAX_VISIBLE_OPTIONS));
-    const bool follow = followSelection.exchange(false);
+    const int fit = std::clamp(1 + (maxHeight - singleOptionHeight) / (props.buttonHeight + props.gap), 1,
+                               std::min(count, MAX_VISIBLE_OPTIONS));
+    // Options that do not fit come in pages; the last button then turns the page.
+    const bool paged = fit < count;
+    const int perPage = paged ? std::max(1, fit - 1) : count;
+    const int pages = (count + perPage - 1) / perPage;
     const int selected = selectedIndex.load();
-    if (follow) {
-      firstOption = fui::listTopIndexFor(selected, firstOption, visibleCount, count);
-    }
-    const int scroll = std::clamp(pendingScroll.exchange(0), -count, count);
-    firstOption = std::clamp(firstOption + scroll, 0, count - visibleCount);
-    visibleOptions = visibleCount;
+    if (followSelection.exchange(false)) page = selected / perPage;
+    page = ((page + pendingPages.exchange(0)) % pages + pages) % pages;
+    const int first = page * perPage;
+    int visibleCount = std::min(perPage, count - first);
     for (int row = 0; row < visibleCount; ++row) {
-      const int index = firstOption + row;
+      const int index = first + row;
       options[row].label = ownedStrings[index].c_str();
       options[row].action = ACTION_OPTION;
       options[row].value = index;
       options[row].state = index == selected ? fui::StateFocused : fui::StateNormal;
+    }
+    char pageLabel[24];
+    if (paged) {
+      // Blank rows keep a short last page as tall as the others, so it covers them.
+      while (visibleCount < perPage) options[visibleCount++] = freeink::ui::DialogOption{};
+      snprintf(pageLabel, sizeof(pageLabel), "%d / %d  >", page + 1, pages);
+      options[visibleCount].label = pageLabel;
+      options[visibleCount].action = ACTION_MORE;
+      ++visibleCount;
     }
     props.optionCount = static_cast<uint8_t>(visibleCount);
     const int16_t height = fui::optionDialogHeight(target, props, width);
@@ -275,18 +288,6 @@ class OptionPopup {
     // option buttons win inside the dialog and the guard absorbs the rest.
     frame.hit(dialogRect, ACTION_CHROME, 0, fui::InputTouch);
     fui::optionDialog(frame, dialogRect, props);
-    if (visibleCount < count) {
-      constexpr int16_t barWidth = 4;
-      const int trackHeight = visibleCount * (props.buttonHeight + props.gap) - props.gap;
-      const int trackY = dialogRect.bottom() - props.padding.bottom - trackHeight;
-      const int16_t barX = fui::clampI16(dialogRect.right() - props.padding.right / 2 - barWidth / 2);
-      const int thumbHeight = std::max<int>(barWidth, trackHeight * visibleCount / count);
-      const int thumbY = trackY + (trackHeight - thumbHeight) * firstOption / (count - visibleCount);
-      target.fill({barX, fui::clampI16(trackY), barWidth, fui::clampI16(trackHeight)},
-                  fui::Paint::dither(fui::Color::LightGray));
-      target.fill({barX, fui::clampI16(thumbY), barWidth, fui::clampI16(thumbHeight)},
-                  fui::Paint::solid(fui::Color::Black));
-    }
     // Atomically make this generation the one handleInput() reads, now that
     // every hit() call for this frame is done.
     interactions.publish();
@@ -309,6 +310,12 @@ class OptionPopup {
   static constexpr size_t INTERACTION_CAPACITY = MAX_VISIBLE_OPTIONS + 1;
   static constexpr freeink::ui::ActionId ACTION_OPTION = 1;
   static constexpr freeink::ui::ActionId ACTION_CHROME = 2;
+  static constexpr freeink::ui::ActionId ACTION_MORE = 3;
+
+  void turnPage(const int delta, const std::function<void()>& requestUpdate) {
+    pendingPages.fetch_add(delta);
+    requestUpdate();
+  }
 
   void confirmSelection() {
     active = false;
@@ -320,9 +327,8 @@ class OptionPopup {
   void activate(int currentIndex, std::function<void(int)> onSelect) {
     const int count = static_cast<int>(ownedStrings.size());
     selectedIndex = currentIndex >= 0 && currentIndex < count ? currentIndex : 0;
-    firstOption = 0;
-    visibleOptions = 1;
-    pendingScroll = 0;
+    page = 0;
+    pendingPages = 0;
     followSelection = true;
     onSelectCallback = std::move(onSelect);
     message.clear();
@@ -336,10 +342,9 @@ class OptionPopup {
   std::string message;
   std::vector<std::string> ownedStrings;
   std::atomic<int> selectedIndex{0};
-  // Only rendering moves the viewport; input queues scroll/follow requests.
-  mutable int firstOption = 0;
-  mutable std::atomic<int> visibleOptions{1};
-  mutable std::atomic<int> pendingScroll{0};
+  // Only rendering changes the page; input queues page/follow requests.
+  mutable int page = 0;
+  mutable std::atomic<int> pendingPages{0};
   mutable std::atomic<bool> followSelection{true};
   std::function<void(int)> onSelectCallback;
   // Written by the render task (frame registration), routed by the loop task;

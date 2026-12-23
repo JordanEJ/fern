@@ -52,6 +52,15 @@ SettingsSection sectionFor(const SettingInfo& setting);
 bool showOnDevice(const SettingInfo& setting) {
   if (sectionFor(setting) == SettingsSection::End || home_button::isSetting(setting.valuePtr)) return false;
   if (setting.valuePtr == &CrossPointSettings::fadingFix && !CrossPointSettings::fadingFixSupported()) return false;
+  // One look for the whole OS.
+  if (setting.valuePtr == &CrossPointSettings::uiTheme) return false;
+  // Only matter while a cover is the lock screen.
+  if ((setting.valuePtr == &CrossPointSettings::sleepScreenCoverMode ||
+       setting.valuePtr == &CrossPointSettings::sleepScreenCoverFilter) &&
+      SETTINGS.sleepScreen != CrossPointSettings::COVER && SETTINGS.sleepScreen != CrossPointSettings::COVER_CUSTOM &&
+      SETTINGS.sleepScreen != CrossPointSettings::COVER_TRANSPARENT) {
+    return false;
+  }
   // Merged into the Text Settings screen.
   if (setting.category == StrId::STR_CAT_READER && setting.inTextSettings) return false;
   return true;
@@ -62,7 +71,9 @@ SettingsSection sectionFor(const SettingInfo& setting) {
   if (setting.valuePtr == &CrossPointSettings::libraryUseMetadata ||
       setting.valuePtr == &CrossPointSettings::libraryRecentOpenedOnly ||
       setting.valuePtr == &CrossPointSettings::removeReadBooksFromRecents ||
-      setting.valuePtr == &CrossPointSettings::moveFinishedToReadFolder) {
+      setting.valuePtr == &CrossPointSettings::moveFinishedToReadFolder ||
+      setting.valuePtr == &CrossPointSettings::showHiddenFiles ||
+      setting.valuePtr == &CrossPointSettings::showFileExtensions) {
     return SettingsSection::Library;
   }
   if (setting.valuePtr == &CrossPointSettings::sleepTimeoutMinutes) return SettingsSection::Display;
@@ -101,8 +112,33 @@ bool belongsToControlsGroup(const SettingInfo& setting, ControlsGroup group) {
   return false;
 }
 
+// Display rows people look for first; the rest keep their list order.
+int displayRank(const SettingInfo& setting) {
+  if (setting.valuePtr == &CrossPointSettings::refreshFrequency) return 0;
+  if (setting.key && std::strcmp(setting.key, "hideBatteryPercentage") == 0) return 1;
+  if (setting.valuePtr == &CrossPointSettings::sleepScreen) return 2;
+  if (setting.valuePtr == &CrossPointSettings::sleepScreenCoverMode) return 3;
+  if (setting.valuePtr == &CrossPointSettings::sleepScreenCoverFilter) return 4;
+  if (setting.valuePtr == &CrossPointSettings::sleepTimeoutMinutes) return 5;
+  if (setting.valuePtr == &CrossPointSettings::screenInverted) return 6;
+  return 7;
+}
+
+// The stored value says when to HIDE the number; the row is a plain on/off for showing it.
+void makeBatteryRow(SettingInfo& setting) {
+  setting.nameId = StrId::STR_FERN_BATTERY;
+  setting.valuePtr = nullptr;
+  setting.enumValues = {StrId::STR_STATE_OFF, StrId::STR_STATE_ON};
+  setting.valueGetter = [] {
+    return static_cast<uint8_t>(SETTINGS.hideBatteryPercentage != CrossPointSettings::HIDE_ALWAYS);
+  };
+  setting.valueSetter = [](const uint8_t on) {
+    SETTINGS.hideBatteryPercentage = on ? CrossPointSettings::HIDE_NEVER : CrossPointSettings::HIDE_ALWAYS;
+  };
+}
+
 // Device-only action rows added per section, beyond the shared list.
-constexpr size_t EXTRA_ROWS_PER_SECTION = 6;
+constexpr size_t EXTRA_ROWS_PER_SECTION = 8;
 }  // namespace
 
 void SettingsActivity::rebuildSettings() {
@@ -167,9 +203,16 @@ void SettingsActivity::rebuildSettings() {
     if (section == SettingsSection::Controls && setting.valuePtr == &CrossPointSettings::longPressButtonBehavior) {
       setting.nameId = StrId::STR_PAGE_TURN_LONG_PRESS;
     }
-    const bool isUiTheme = setting.nameId == StrId::STR_UI_THEME;
+    if (setting.valuePtr == &CrossPointSettings::hideBatteryPercentage) makeBatteryRow(setting);
     settings.push_back(std::move(setting));
-    if (isUiTheme) addAction(SettingsSection::Display, StrId::STR_UI_FONT, SettingAction::UiFont);
+  }
+  if (section == SettingsSection::Display) {
+    std::stable_sort(settings.begin(), settings.end(),
+                     [](const SettingInfo& a, const SettingInfo& b) { return displayRank(a) < displayRank(b); });
+    // A choice of one is no choice: offered once the card has a font for it.
+    if (!sdFontSystem.registry().getFamilies().empty()) {
+      addAction(SettingsSection::Display, StrId::STR_UI_FONT, SettingAction::UiFont);
+    }
   }
 
   if (section == SettingsSection::Controls && controlsGroup == ControlsGroup::Front) {
@@ -197,22 +240,14 @@ void SettingsActivity::rebuildSettings() {
   addAction(SettingsSection::Library, StrId::STR_LIBRARY_REBUILD, SettingAction::RefreshLibrary);
 
   addAction(SettingsSection::Network, StrId::STR_WIFI_NETWORKS, SettingAction::Network);
-  if (bleturner::status().compiledIn) {
-    addAction(SettingsSection::Network, StrId::STR_BT_PAGE_TURNER, SettingAction::Bluetooth);
-  }
-  addAction(SettingsSection::Network, StrId::STR_KOREADER_SYNC, SettingAction::KOReaderSync);
-  addAction(SettingsSection::Network, StrId::STR_OPDS_SERVERS, SettingAction::OPDSBrowser);
-  addAction(SettingsSection::Network, StrId::STR_PLUGINS, SettingAction::Plugins);
+  addAction(SettingsSection::Network, StrId::STR_FILE_TRANSFER, SettingAction::FileTransfer);
+  // KOReader sync, OPDS servers and plugins still work but are not offered for now.
 
-  // OTA fetches this board's own release asset (see OtaUpdater); boards whose
-  // asset isn't published yet just report no update available. The Picco's
-  // stock layout has one app slot (partitions_picco.csv), so it cannot update
-  // itself either way.
-  if (!BoardConfig::isPicco()) {
-    addAction(SettingsSection::General, StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates);
-    addAction(SettingsSection::General, StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
-  }
-  addAction(SettingsSection::General, StrId::STR_ABOUT, SettingAction::About);
+  addAction(SettingsSection::General, StrId::STR_FERN_CONTROLS, SettingAction::OpenControls);
+  addAction(SettingsSection::General, StrId::STR_LIBRARY, SettingAction::OpenLibrary);
+  addAction(SettingsSection::General, StrId::STR_BROWSE_FILES, SettingAction::BrowseFiles);
+  // No online update: it would fetch upstream's release over this firmware.
+  addAction(SettingsSection::General, StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
   rebuildRowItems();
 }
 
@@ -391,6 +426,24 @@ void SettingsActivity::toggleSelectedSetting() {
         startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
         return;
       }
+      case SettingAction::OpenControls:
+      case SettingAction::OpenLibrary: {
+        auto activity = makeUniqueNoThrow<SettingsActivity>(
+            renderer, mappedInput,
+            setting.action == SettingAction::OpenControls ? SettingsSection::Controls : SettingsSection::Library);
+        if (!activity) {
+          LOG_ERR("SET", "OOM: settings section");
+          return;
+        }
+        startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
+        return;
+      }
+      case SettingAction::FileTransfer:
+        activityManager.goToFileTransfer();
+        return;
+      case SettingAction::BrowseFiles:
+        activityManager.goToFileBrowser();
+        return;
       case SettingAction::HomeButton: {
         // Activities must outlive this call and are owned by the activity stack.
         auto activity = makeUniqueNoThrow<HomeButtonSettingsActivity>(renderer, mappedInput);
@@ -509,7 +562,11 @@ void SettingsActivity::toggleSelectedSetting() {
               RenderLock lock;
               renderer.clearScreen();
               GUI.drawPopup(renderer, tr(STR_EEGO_A4_CALIBRATING_DISPLAY));
+#ifdef SIMULATOR
+              const uint8_t median = 0;  // no panel to measure
+#else
               const auto median = display.calibrateVcom();
+#endif
               if (median) {
                 LOG_INF("SET", "Display calibration saved: VCOM 0x%02X", static_cast<unsigned>(median));
               } else {

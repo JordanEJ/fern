@@ -15,6 +15,7 @@
 #include "RecentBooksStore.h"
 #include "components/CoverGridHomeUi.h"
 #include "components/themes/BaseTheme.h"
+#include "components/themes/fern/FernTheme.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
@@ -38,7 +39,8 @@ bool UITheme::hasCoverGridHome() { return SETTINGS.uiTheme == CrossPointSettings
 void UITheme::drawCoverGridHome(CoverGridHomeUi& home) { home.renderUi(); }
 
 void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
-  if (type == CrossPointSettings::COVER_GRID && !supportsCoverGrid()) type = CrossPointSettings::LYRA;
+  // One look for the whole OS; a theme saved by another firmware is ignored.
+  type = CrossPointSettings::LYRA;
 
   switch (type) {
     case CrossPointSettings::UI_THEME::CLASSIC:
@@ -55,7 +57,7 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
         return;
       }
       currentTheme = std::move(theme);
-      currentMetrics = &LyraMetrics::values;
+      currentMetrics = &FernMetrics::values;
       LOG_DBG("UI", "Using Lyra theme");
       break;
     }

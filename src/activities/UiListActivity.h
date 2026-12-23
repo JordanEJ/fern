@@ -5,6 +5,7 @@
 #include <atomic>
 
 #include "activities/Activity.h"
+#include "components/ListPager.h"
 #include "components/UiAppHost.h"
 #include "util/ButtonNavigator.h"
 
@@ -28,7 +29,8 @@ class UiListActivity : public Activity, protected UiAppHost {
   // Base-owned row action; subclass-registered actions start at ACTION_USER.
   static constexpr freeink::ui::ActionId ACTION_ROW = 1;
   static constexpr freeink::ui::ActionId ACTION_SWIPE_DELETE = 2;
-  static constexpr freeink::ui::ActionId ACTION_USER = 3;
+  static constexpr freeink::ui::ActionId ACTION_PAGE = 3;  // value = -1 or +1
+  static constexpr freeink::ui::ActionId ACTION_USER = 4;
 
   UiListActivity(const char* name, GfxRenderer& renderer, MappedInputManager& mappedInput,
                  bool wantsTouchLongPress = false);
@@ -82,7 +84,22 @@ class UiListActivity : public Activity, protected UiAppHost {
   // right before screen.list(props).
   // SDK resolves fonts, content padding and touch minimum before measuring.
   // selectionOffset reserves leading ring entries such as the tab bar.
+  // For screens with their own render(): the list with its page buttons. Builds again when needed,
+  // clearing everything below clearTop, so draw whatever sits under the list afterwards.
+  void renderPagedList(int clearTop);
   void syncListViewport(UiScreen& screen, freeink::ui::ListProps& props, int selectionOffset = 0);
+  // Turn whole pages: lists never scroll by rows. Safe from the input task.
+  void turnPage(int delta);
+  // On touch boards the side keys turn pages, unless the power key is set to Confirm: only then can a
+  // key-selected row be opened, so the keys walk the rows and the selection is drawn.
+ public:
+  static bool sideKeysTurnPages();
+
+ protected:
+  // Pages with the side keys when sideKeysTurnPages(). Returns false when the caller should walk rows.
+  bool handlePageKeys();
+  // Draw the selected row even while the side keys turn pages, for lists that mark "you are here".
+  virtual bool marksCurrentRow() const { return false; }
   // Move the selection to index and pull the viewport to it.
   void moveSelectionTo(int index);
 
@@ -93,6 +110,10 @@ class UiListActivity : public Activity, protected UiAppHost {
   ButtonNavigator buttonNavigator;
 
  private:
+  static void pageActionTrampoline(const freeink::ui::ActionEvent& event, void* user);
+
+  ListPager pager;
+
   static void screenTrampoline(UiScreen& screen, void* user);
   static void rowActionTrampoline(const freeink::ui::ActionEvent& event, void* user);
   // Named apart from UiAppHost::routeTouch so the host overload stays visible

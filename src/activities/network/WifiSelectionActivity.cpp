@@ -12,7 +12,9 @@
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "fern/Branding.h"
 #include "WifiCredentialStore.h"
+#include "activities/UiListActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -24,6 +26,7 @@ namespace {
 constexpr fui::ActionId ACTION_ROW = 1;
 constexpr fui::ActionId ACTION_SCAN = 2;
 constexpr fui::ActionId ACTION_PROMPT = 3;
+constexpr fui::ActionId ACTION_PAGE = 4;
 }  // namespace
 
 WifiSelectionActivity::WifiSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
@@ -50,6 +53,18 @@ void WifiSelectionActivity::onRowEvent(const fui::ActionEvent& event, void* user
   // flash would gray an unrelated row.
   self->app.clearTapFlash();
   self->selectNetwork(static_cast<int>(self->selectedNetworkIndex));
+}
+
+void WifiSelectionActivity::onPageEvent(const fui::ActionEvent& event, void* user) {
+  auto* self = static_cast<WifiSelectionActivity*>(user);
+  if (self->state != WifiSelectionState::NETWORK_LIST) return;
+  self->app.clearTapFlash();
+  self->turnPage(event.value);
+}
+
+void WifiSelectionActivity::turnPage(const int delta) {
+  pager.turn(delta);
+  requestUpdate();
 }
 
 void WifiSelectionActivity::onScanEvent(const fui::ActionEvent&, void* user) {
@@ -133,8 +148,10 @@ void WifiSelectionActivity::onEnter() {
   cachedMacAddress = std::string(macStr);
 
   listNav.reset();
+  pager.reset();
   resetUi();
   app.on(ACTION_ROW, &WifiSelectionActivity::onRowEvent, this);
+  app.on(ACTION_PAGE, &WifiSelectionActivity::onPageEvent, this);
   app.on(ACTION_SCAN, &WifiSelectionActivity::onScanEvent, this);
   app.on(ACTION_PROMPT, &WifiSelectionActivity::onPromptEvent, this);
   app.setScreen(&WifiSelectionActivity::listScreen, this);
@@ -475,12 +492,12 @@ void WifiSelectionActivity::attemptConnection() {
   WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
   WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
 
-  // Set hostname so routers show "CrossPoint-Reader-AABBCCDDEEFF" instead of "esp32-XXXXXXXXXXXX"
+  // Set hostname so routers show "<name>-Reader-AABBCCDDEEFF" instead of "esp32-XXXXXXXXXXXX"
   uint8_t mac[6] = {};
   const esp_err_t macResult = esp_read_mac(mac, ESP_MAC_WIFI_STA);
   if (macResult == ESP_OK) {
-    char hostname[sizeof("CrossPoint-Reader-") + 12];
-    snprintf(hostname, sizeof(hostname), "CrossPoint-Reader-%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3],
+    char hostname[sizeof(OS_NAME "-Reader-") + 12];
+    snprintf(hostname, sizeof(hostname), OS_NAME "-Reader-%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3],
              mac[4], mac[5]);
     WiFi.setHostname(hostname);
   } else {
@@ -799,16 +816,19 @@ void WifiSelectionActivity::loop() {
     if (route) return;  // dispatched to onRowEvent
 
     if (!networks.empty()) {
-      // Swipes scroll the viewport; the selection stays put and button
-      // navigation pulls the view back to it.
+      // A swipe or a side key turns a whole page.
       const auto swipe = mappedInput.wasSwipe();
-      if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down) {
-        const int delta = swipe == MappedInputManager::SwipeDir::Up ? listNav.visibleRows : -listNav.visibleRows;
-        if (listNav.scrollBy(delta, static_cast<int>(networks.size()))) requestUpdate();
+      if (swipe != MappedInputManager::SwipeDir::None) {
+        turnPage(swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Left ? 1 : -1);
         return;
       }
     }
 
+    if (UiListActivity::sideKeysTurnPages()) {
+      buttonNavigator.onNextPress([this] { turnPage(1); });
+      buttonNavigator.onPreviousPress([this] { turnPage(-1); });
+      return;
+    }
     const auto moveSelection = [this](const int index) {
       selectedNetworkIndex = static_cast<size_t>(index);
       listNav.selected = index;
@@ -956,8 +976,8 @@ void WifiSelectionActivity::buildListScreen(UiScreen& screen) {
   props.labelText.maxLines = 2;
   props.balanceWrappedLabelWithValue = false;
   listNav.selected = static_cast<int>(selectedNetworkIndex);
-  props.partialTrailingRow = true;
-  screen.syncListViewport(listNav, props, static_cast<int>(networks.size()));
+  pager.sync(screen, listNav, props, static_cast<int>(networks.size()), ACTION_PAGE,
+             !UiListActivity::sideKeysTurnPages());
   screen.list(props);
 }
 
@@ -1019,6 +1039,15 @@ void WifiSelectionActivity::buildPromptDialog(UiScreen& screen) {
 
 void WifiSelectionActivity::renderNetworkList(const Rect* screen, const ThemeMetrics* metrics) {
   renderUi();
+  if (!networks.empty()) {
+    for (int pass = 0; pager.consumeRebuild(listNav) && pass < 8; ++pass) {
+      // Only the list: the header above it is already drawn.
+      const int top = metrics->topPadding + metrics->headerHeight + metrics->tabBarHeight;
+      renderer.fillRect(0, top, renderer.getScreenWidth(), renderer.getScreenHeight() - top, false);
+      renderUi();
+    }
+    pager.draw(renderer);
+  }
   if (networks.empty() && !mappedInput.hasTouch()) {
     // Below the centered "no networks" line the app drew. Touch boards get an
     // on-screen Retry button from the screen builder instead of this hint.

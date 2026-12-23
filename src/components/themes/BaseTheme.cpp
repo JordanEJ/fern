@@ -19,6 +19,7 @@
 #include "clippings/SelectionGeometry.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UIScale.h"
+#include "fern/StatusBar.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
@@ -330,26 +331,9 @@ void BaseTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::Head
   const ThemeMetrics& metrics = UITheme::getInstance().getMetrics();
   auto& status = props.status;
 
-  // Status text stays at the fixed small font on every screen: FONT_LABEL is
-  // bound to SMALL_FONT_ID by makeUiTarget() (FUI screens) and drawHeader()
-  // (passive frames), while the uiScale FONT_SMALL is for list subtitles.
-  status.battery.text.font = freeink::ui::GfxRendererTarget::FONT_LABEL;
-
-  status.showBattery = true;
-  const uint16_t percentage = powerManager.getBatteryPercentage();
-  status.battery.percent = static_cast<uint8_t>(percentage > 100 ? 100 : percentage);
-  status.battery.charging = gpio.isUsbConnected();
-  // Static label buffers: headers draw on the single render task, and the
-  // strings only need to outlive the fui::header() call that consumes them.
-  static char percentText[8];
-  if (SETTINGS.hideBatteryPercentage != CrossPointSettings::HIDE_BATTERY_PERCENTAGE::HIDE_ALWAYS) {
-    snprintf(percentText, sizeof(percentText), "%u%%", static_cast<unsigned>(percentage));
-    status.battery.label = percentText;
-  }
-  status.battery.glyphWidth = 16;
-  status.battery.glyphHeight = 12;
-  status.battery.gap = batteryPercentSpacing;
-  status.batteryLeft = false;
+  // The battery and clock are drawn by fern::drawStatusBar() after the header, so
+  // every screen shares the launcher's status bar.
+  status.showBattery = false;
   status.edgeInset = static_cast<int16_t>(headerStatusInset());
 
   // Header chrome geometry uses Lyra's fixed status strip: battery top-right,
@@ -392,15 +376,12 @@ void BaseTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::Head
   // headerBand lowers only the band's top edge by headerOffsetY, which moves a
   // centered title half as far as the buttons; the second half goes here.
   props.titleOffsetY = static_cast<int16_t>(contentStrip / 2 + (BoardConfig::ACTIVE.headerOffsetY - shift) / 2);
+  // Title and buttons sit lower than the middle of the band, clear of the status bar.
+  props.actionOffsetY = static_cast<int16_t>(props.actionOffsetY + HEADER_TITLE_DROP);
+  props.titleOffsetY = static_cast<int16_t>(props.titleOffsetY + HEADER_TITLE_DROP);
   status.stripHeight = strip;
   status.clockCentered = false;
 
-  // The user's setting alone controls the clock; themes cannot hide or center it.
-  static char clockText[10];
-  if (SETTINGS.clockShowInHeader && halClock.isAvailable() &&
-      halClock.formatTime(clockText, sizeof(clockText), SETTINGS.clockFormat == 1)) {
-    status.clockText = clockText;
-  }
 }
 
 freeink::ui::Rect BaseTheme::headerBand(const GfxRenderer& renderer, const freeink::ui::Rect rect,
@@ -507,6 +488,7 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
     props.styles.normal.borderWidth = tokens.headerUnderline;
   }
   fui::header(ui.frame, band, props);
+  fern::drawStatusBar(renderer);
 }
 
 void BaseTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel) const {

@@ -17,10 +17,19 @@ void HomeButtonSettingsActivity::activateIndex(int index) {
   nav.selected = index;
   const auto field = home_button::FIELDS[index];
   const uint8_t value = SETTINGS.*field;
-  const int current = value < static_cast<uint8_t>(HomeButtonAction::Count) ? value : 0;
-  optionPopup.show(home_button::GESTURE_LABELS[index], home_button::ACTION_LABELS,
-                   static_cast<int>(HomeButtonAction::Count), current, [field](int selected) {
-                     SETTINGS.*field = static_cast<uint8_t>(selected);
+  // Every action but account sync, which this system leaves out for now.
+  std::vector<uint8_t> actions;
+  std::vector<const char*> labels;
+  int current = 0;
+  for (uint8_t action = 0; action < static_cast<uint8_t>(HomeButtonAction::Count); ++action) {
+    if (home_button::ACTION_LABELS[action] == StrId::STR_KOSYNC) continue;
+    if (action == value) current = static_cast<int>(actions.size());
+    actions.push_back(action);
+    labels.push_back(I18N.get(home_button::ACTION_LABELS[action]));
+  }
+  optionPopup.show(I18N.get(home_button::GESTURE_LABELS[index]), labels.data(), static_cast<int>(labels.size()), current,
+                   [field, actions](const int selected) {
+                     SETTINGS.*field = actions[static_cast<size_t>(selected)];
                      SETTINGS.saveToFile();
                    });
   requestUpdate();
