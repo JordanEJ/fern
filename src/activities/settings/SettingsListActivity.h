@@ -8,12 +8,12 @@
 // Settings root: one row per SettingsSection, each opening a
 // SettingsActivity with that group's settings.
 class SettingsListActivity final : public UiListActivity {
-  std::array<freeink::ui::ListItem, SETTINGS_SECTION_COUNT> rowItems_{};
+  std::array<freeink::ui::ListItem, SETTINGS_ROW_COUNT> rowItems_{};
 
   void rebuildRows();
   void openSection(SettingsSection section);
 
-  int listCount() const override { return static_cast<int>(SETTINGS_SECTION_COUNT); }
+  int listCount() const override { return static_cast<int>(SETTINGS_ROW_COUNT); }
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
   void onBackButton() override;

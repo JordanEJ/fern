@@ -9,8 +9,11 @@ class BluetoothActivity final : public UiListActivity {
       : UiListActivity("Bluetooth", renderer, mappedInput) {}
 
  private:
-  int listCount() const override { return 0; }
+  int listCount() const override { return 1; }
   void buildScreen(UiScreen& screen) override;
-  void activateIndex(int) override {}
+  void activateIndex(int) override { app.clearTapFlash(); }
+  void drawFooter() override;
   const char* headerTitle() const override;
+
+  freeink::ui::ListItem row{};
 };

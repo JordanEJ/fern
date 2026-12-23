@@ -3,7 +3,6 @@
 #include <GfxRenderer.h>
 #include <Logging.h>
 #include <Memory.h>
-#include <WiFi.h>
 
 #include <algorithm>
 
@@ -21,7 +20,7 @@ namespace fui = freeink::ui;
 namespace {
 constexpr int16_t ICON_SIZE = 32;
 // Row icons, indexed by SettingsSection.
-constexpr const freeink::Icon* SECTION_ICONS[SETTINGS_SECTION_COUNT] = {
+constexpr const freeink::Icon* SECTION_ICONS[SETTINGS_ROW_COUNT] = {
     &icon_wifi_32,    &icon_bluetooth_32, &icon_book_open_32, &icon_sun_32,      &icon_moon_32,
     &icon_pointer_32, &icon_library_32,   &icon_blocks_32,    &icon_settings_32,
 };
@@ -43,7 +42,7 @@ void SettingsListActivity::onExit() {
 // Rebuilds row labels; call when entering and after a section returns (the
 // UI language may have changed).
 void SettingsListActivity::rebuildRows() {
-  for (size_t i = 0; i < SETTINGS_SECTION_COUNT; ++i) {
+  for (size_t i = 0; i < SETTINGS_ROW_COUNT; ++i) {
     auto& item = rowItems_[i];
     item.label = I18N.get(SETTINGS_SECTION_TITLES[i]);
     item.icon = fui::bitmapFromIcon(*SECTION_ICONS[i]);
@@ -74,7 +73,7 @@ void SettingsListActivity::buildScreen(UiScreen& screen) {
   constexpr int BOTTOM_AIR = 24;
   const int space = renderer.getScreenHeight() - metrics.topPadding - metrics.headerHeight - metrics.verticalSpacing -
                     metrics.buttonHintsHeight - BOTTOM_AIR;
-  const int fitting = space / static_cast<int>(SETTINGS_SECTION_COUNT);
+  const int fitting = space / static_cast<int>(SETTINGS_ROW_COUNT);
   if (fitting >= MIN_ROW_HEIGHT && fitting < props.rowHeight) props.rowHeight = static_cast<int16_t>(fitting);
   syncListViewport(screen, props);
   screen.list(props);
@@ -92,7 +91,7 @@ void SettingsListActivity::openSection(const SettingsSection section) {
   std::unique_ptr<Activity> activity;
   switch (section) {
     case SettingsSection::Network:
-      activity = makeUniqueNoThrow<WifiSelectionActivity>(renderer, mappedInput, false);
+      activity = makeUniqueNoThrow<WifiSelectionActivity>(renderer, mappedInput, /*settingsPage=*/true);
       break;
     case SettingsSection::Bluetooth:
       activity = makeUniqueNoThrow<BluetoothActivity>(renderer, mappedInput);
@@ -108,12 +107,7 @@ void SettingsListActivity::openSection(const SettingsSection section) {
     LOG_ERR("SETTINGS", "OOM: SettingsActivity");
     return;
   }
-  startActivityForResult(std::move(activity), [this, section](const ActivityResult&) {
-    // As in the control centre: a joined network stays on, but the scan alone also turns the radio on.
-    if (section == SettingsSection::Network && WiFi.status() != WL_CONNECTED && WiFi.getMode() != WIFI_MODE_NULL) {
-      WiFi.disconnect(true);
-      WiFi.mode(WIFI_OFF);
-    }
+  startActivityForResult(std::move(activity), [this](const ActivityResult&) {
     SETTINGS.saveToFile();
     rebuildRows();
     // A theme change inside the section must restyle this screen too.

@@ -26,6 +26,7 @@ struct WifiNetworkInfo {
 
 // WiFi selection states
 enum class WifiSelectionState {
+  RADIO_OFF,          // Settings page with the Wi-Fi switch off
   AUTO_CONNECTING,    // Trying to connect to the last known network
   SCANNING,           // Scanning for networks
   NETWORK_LIST,       // Displaying available networks
@@ -83,8 +84,13 @@ class WifiSelectionActivity final : public Activity, private UiAppHost {
   // Whether network was connected using a saved password (skip save prompt)
   bool usedSavedPassword = false;
 
-  // Whether to attempt auto-connect on entry
-  const bool allowAutoConnect;
+  // The page in Settings: a switch for the radio above the networks. It never scans or joins while the
+  // switch is off, and stays open after joining. Everywhere else this screen joins a network and closes.
+  const bool settingsPage;
+  bool radioOn = false;
+  void toggleRadio();
+  void joinSavedNetwork();
+  bool isJoined(const std::string& ssid) const;
 
   // Whether we are attempting to auto-connect or auto-scan saved networks.
   bool autoConnecting = false;
@@ -145,10 +151,12 @@ class WifiSelectionActivity final : public Activity, private UiAppHost {
   void onComplete(bool connected);
 
  public:
-  explicit WifiSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool autoConnect = true);
+  explicit WifiSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool settingsPage = false);
   void onEnter() override;
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
-  bool preventAutoSleep() override { return true; }
+  bool preventAutoSleep() override {
+    return !settingsPage || (state != WifiSelectionState::RADIO_OFF && state != WifiSelectionState::NETWORK_LIST);
+  }
 };

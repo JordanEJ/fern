@@ -71,7 +71,7 @@ SettingsSection sectionFor(const SettingInfo& setting) {
       setting.valuePtr == &CrossPointSettings::moveFinishedToReadFolder ||
       setting.valuePtr == &CrossPointSettings::showHiddenFiles ||
       setting.valuePtr == &CrossPointSettings::showFileExtensions) {
-    return SettingsSection::Library;
+    return SettingsSection::LibraryOptions;
   }
   if (setting.valuePtr == &CrossPointSettings::sleepScreen ||
       setting.valuePtr == &CrossPointSettings::sleepScreenCoverMode ||
@@ -177,6 +177,7 @@ void SettingsActivity::rebuildSettings() {
   addAction(SettingsSection::Library, StrId::STR_FILE_TRANSFER, SettingAction::FileTransfer);
   addAction(SettingsSection::Library, StrId::STR_LIBRARY_REBUILD, SettingAction::RefreshLibrary);
   addAction(SettingsSection::Library, StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache);
+  addAction(SettingsSection::Library, StrId::STR_FERN_MORE_OPTIONS, SettingAction::LibraryOptions);
   addAction(SettingsSection::Reader, StrId::STR_TEXT_SETTINGS, SettingAction::TextSettings);
   addAction(SettingsSection::Reader, StrId::STR_MANAGE_FONTS, SettingAction::DownloadFonts);
   if (section == SettingsSection::Controls) {
@@ -424,6 +425,15 @@ void SettingsActivity::toggleSelectedSetting() {
         auto activity = makeUniqueNoThrow<SettingsActivity>(renderer, mappedInput, SettingsSection::Controls, group);
         if (!activity) {
           LOG_ERR("SET", "OOM: Controls settings (%u bytes)", static_cast<unsigned>(sizeof(SettingsActivity)));
+          return;
+        }
+        startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
+        return;
+      }
+      case SettingAction::LibraryOptions: {
+        auto activity = makeUniqueNoThrow<SettingsActivity>(renderer, mappedInput, SettingsSection::LibraryOptions);
+        if (!activity) {
+          LOG_ERR("SET", "OOM: library options");
           return;
         }
         startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });

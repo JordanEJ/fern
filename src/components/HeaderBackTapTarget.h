@@ -21,6 +21,13 @@ inline void set(const int newX, const int newY, const int newW, const int newH) 
   h = newH;
 }
 
+// Widens the target over the title right of the button, so tapping the title goes back too.
+inline void coverTitle(const int titleWidth, const int bandWidth) {
+  constexpr int GAP = 12;
+  const int wide = w + GAP + titleWidth;
+  w = wide < bandWidth * 3 / 4 ? wide : bandWidth * 3 / 4;
+}
+
 inline void clear() { w = 0; }
 
 inline bool containsUnpadded(const int tx, const int ty) {

@@ -58,6 +58,10 @@ void catalogScreenHeader(UiAppHost::UiScreen& screen, const GfxRenderer& rendere
   }
   header.titleText = theme.titleText;
   header.titleText.align = theme.headerTitleAlign;
+  if (gpio.hasTouch() && title && header.titleText.align == fui::TextAlign::Left) {
+    HeaderBackTapTarget::coverTitle(screen.target().inkBounds(header.titleText.font, title, header.titleText).width,
+                                    band.width);
+  }
   header.styles = theme.popup;
   if (header.styles.normal.border.kind == fui::PaintKind::None && theme.headerUnderline > 0) {
     header.styles.normal.border = fui::Paint::solid(fui::Color::Black);

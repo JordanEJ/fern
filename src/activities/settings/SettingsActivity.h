@@ -37,6 +37,7 @@ enum class SettingAction {
   ControlsSide,
   ControlsTouch,
   About,
+  LibraryOptions,
   FileTransfer,
   BrowseFiles,
 #if FREEINK_DEVICE_EEGO_A4

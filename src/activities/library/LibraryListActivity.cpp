@@ -20,6 +20,7 @@
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UIScale.h"
+#include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
 #include "fern/StatusBar.h"
 #include "components/icons/headerIcons.h"
@@ -999,6 +1000,13 @@ void LibraryListActivity::buildHeader(UiScreen& screen) {
                                                fui::Rect{frameRect.x, static_cast<int16_t>(metrics.topPadding),
                                                          frameRect.width, static_cast<int16_t>(metrics.headerHeight)},
                                                header);
+  if (mappedInput.hasTouch() && header.title && header.titleText.align == fui::TextAlign::Left) {
+    // The button has its own action; this makes the title beside it go back too.
+    constexpr int GAP = 14;
+    const int width = screen.target().inkBounds(header.titleText.font, header.title, header.titleText).width;
+    HeaderBackTapTarget::set(band.x + 4 + header.leadingSize + GAP, band.y + 4 + header.actionOffsetY, width,
+                             header.leadingSize);
+  }
   fui::header(screen.frame(), band, header);
   fern::drawStatusBar(renderer);
 }

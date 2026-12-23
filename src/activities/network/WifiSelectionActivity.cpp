@@ -27,14 +27,47 @@ constexpr fui::ActionId ACTION_ROW = 1;
 constexpr fui::ActionId ACTION_SCAN = 2;
 constexpr fui::ActionId ACTION_PROMPT = 3;
 constexpr fui::ActionId ACTION_PAGE = 4;
+// Row value of the Wi-Fi switch, which leads the list on the settings page.
+constexpr int16_t SWITCH_ROW = -2;
 }  // namespace
 
 WifiSelectionActivity::WifiSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                             const bool autoConnect)
-    : Activity("WifiSelection", renderer, mappedInput), UiAppHost(renderer), allowAutoConnect(autoConnect) {}
+                                             const bool settingsPage)
+    : Activity("WifiSelection", renderer, mappedInput), UiAppHost(renderer), settingsPage(settingsPage) {}
+
+bool WifiSelectionActivity::isJoined(const std::string& ssid) const {
+  return WiFi.status() == WL_CONNECTED && ssid == WiFi.SSID().c_str();
+}
+
+void WifiSelectionActivity::toggleRadio() {
+  app.clearTapFlash();
+  const bool turnOn = !radioOn;
+  if (!turnOn) {
+    WiFi.scanDelete();
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+  }
+  {
+    RenderLock lock(*this);
+    radioOn = turnOn;
+    autoConnecting = false;
+    networks.clear();
+    realNetworkCount = 0;
+    selectedNetworkIndex = 0;
+    listNav.reset();
+    rebuildNetworkRowItems();
+    state = turnOn ? WifiSelectionState::SCANNING : WifiSelectionState::RADIO_OFF;
+  }
+  requestUpdate();
+  if (turnOn) joinSavedNetwork();
+}
 
 void WifiSelectionActivity::onRowEvent(const fui::ActionEvent& event, void* user) {
   auto* self = static_cast<WifiSelectionActivity*>(user);
+  if (event.value == SWITCH_ROW) {
+    if (!event.longPress) self->toggleRadio();
+    return;
+  }
   if (self->state != WifiSelectionState::NETWORK_LIST) return;
   if (event.value < 0 || event.value >= static_cast<int16_t>(self->networks.size())) return;
   self->selectedNetworkIndex = static_cast<size_t>(event.value);
@@ -92,6 +125,7 @@ void WifiSelectionActivity::onPromptEvent(const fui::ActionEvent& event, void* u
     if (self->forgetPromptSelection == 1) {
       RenderLock lock(*self);
       WIFI_STORE.removeCredential(self->selectedSSID);
+      if (self->isJoined(self->selectedSSID)) WiFi.disconnect();
       const auto network = find_if(self->networks.begin(), self->networks.end(),
                                    [self](const WifiNetworkInfo& net) { return net.ssid == self->selectedSSID; });
       if (network != self->networks.end()) {
@@ -118,7 +152,9 @@ void WifiSelectionActivity::onEnter() {
   networkStatuses.clear();
   networkRowItems.clear();
   realNetworkCount = 0;
-  state = WifiSelectionState::SCANNING;
+  radioOn = !settingsPage || WiFi.getMode() != WIFI_MODE_NULL;
+  state = radioOn ? WifiSelectionState::SCANNING : WifiSelectionState::RADIO_OFF;
+  rebuildNetworkRowItems();
   selectedSSID.clear();
   connectedIP.clear();
   connectionError.clear();
@@ -128,9 +164,6 @@ void WifiSelectionActivity::onEnter() {
   forgetPromptSelection = 0;
   autoConnecting = false;
   manualNetworkListRequested = false;
-  autoAttemptedSsids.clear();
-  const size_t savedCredentialCount = WIFI_STORE.getCredentialCount();
-  autoAttemptedSsids.reserve(savedCredentialCount);
 
   // Read the hardware-derived station MAC directly. WiFi.macAddress() depends
   // on the STA netif already existing, but this screen is entered while WiFi
@@ -159,10 +192,21 @@ void WifiSelectionActivity::onEnter() {
   // Trigger first update to show scanning message
   requestUpdate();
 
-  // Attempt to auto-connect to known networks. Try the last successful
-  // network first for speed, then scan and try any visible saved networks by
-  // signal strength. The user can interrupt this and show the scan result.
-  if (allowAutoConnect && savedCredentialCount != 0) {
+  if (!settingsPage) {
+    joinSavedNetwork();
+  } else if (radioOn) {
+    startWifiScan();
+  }
+}
+
+// Attempt to auto-connect to known networks. Try the last successful
+// network first for speed, then scan and try any visible saved networks by
+// signal strength. The user can interrupt this and show the scan result.
+void WifiSelectionActivity::joinSavedNetwork() {
+  autoAttemptedSsids.clear();
+  const size_t savedCredentialCount = WIFI_STORE.getCredentialCount();
+  autoAttemptedSsids.reserve(savedCredentialCount);
+  if (savedCredentialCount != 0) {
     const std::string lastSsid = WIFI_STORE.getLastConnectedSsid();
     if (!lastSsid.empty()) {
       const auto cred = WIFI_STORE.findCredential(lastSsid);
@@ -200,16 +244,19 @@ void WifiSelectionActivity::startWifiScan(const bool autoScan) {
   autoConnecting = autoScan;
   manualNetworkListRequested = false;
   listNav.reset();
-  state = WifiSelectionState::SCANNING;
-  networks.clear();
-  // The cached rows point into the cleared networks' strings; drop them too.
-  networkStatuses.clear();
-  networkRowItems.clear();
+  {
+    RenderLock lock(*this);
+    state = WifiSelectionState::SCANNING;
+    networks.clear();
+    // The cached rows point into the cleared networks' strings; drop them too.
+    rebuildNetworkRowItems();
+  }
   requestUpdate();
 
   // Set WiFi mode to station
   WiFi.mode(WIFI_STA);
-  WiFi.disconnect();
+  // Looking at the list in Settings must not cost the user the network they are on.
+  if (!settingsPage || WiFi.status() != WL_CONNECTED) WiFi.disconnect();
   delay(100);
 
   // Start async scan
@@ -307,10 +354,19 @@ void WifiSelectionActivity::appendHiddenNetworkEntry() {
 void WifiSelectionActivity::rebuildNetworkRowItems() {
   networkStatuses.assign(networks.size(), std::string());
   networkRowItems.clear();
-  networkRowItems.reserve(networks.size());
+  networkRowItems.reserve(networks.size() + 1);
+  if (settingsPage) {
+    fui::ListItem item;
+    item.label = tr(STR_FERN_WIFI);
+    item.actionValue = SWITCH_ROW;
+    GUI.setCheckboxRow(item, radioOn);
+    networkRowItems.push_back(item);
+  }
   for (size_t i = 0; i < networks.size(); i++) {
     const auto& network = networks[i];
-    if (!network.isHiddenPlaceholder) {
+    if (settingsPage && !network.isHiddenPlaceholder && isJoined(network.ssid)) {
+      networkStatuses[i] = tr(STR_FERN_CONNECTED);
+    } else if (!network.isHiddenPlaceholder) {
       networkStatuses[i] = std::string(network.hasSavedPassword ? "+ " : "") + (network.isEncrypted ? "* " : "") +
                            getSignalStrengthIndicator(network.rssi);
     }
@@ -334,6 +390,8 @@ void WifiSelectionActivity::selectNetwork(const int index) {
     promptHiddenSsid();
     return;
   }
+
+  if (settingsPage && isJoined(network.ssid)) return;
 
   selectedSSID = network.ssid;
   selectedRequiresPassword = network.isEncrypted;
@@ -608,6 +666,22 @@ void WifiSelectionActivity::checkConnectionStatus() {
 }
 
 void WifiSelectionActivity::loop() {
+  if (state == WifiSelectionState::RADIO_OFF && mappedInput.wasPressed(MappedInputManager::Button::Back)) {
+    onComplete(false);
+    return;
+  }
+  // The switch works at any moment, also while scanning or joining.
+  if (settingsPage && (state == WifiSelectionState::RADIO_OFF || state == WifiSelectionState::SCANNING ||
+                       state == WifiSelectionState::CONNECTING || state == WifiSelectionState::AUTO_CONNECTING)) {
+    const auto route = routeTouch(mappedInput);
+    if (route.routed && app.invalidated()) requestUpdate();
+    if (route) return;
+  }
+  if (state == WifiSelectionState::RADIO_OFF) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) toggleRadio();
+    return;
+  }
+
   // Check scan progress
   if (state == WifiSelectionState::SCANNING) {
     if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
@@ -723,6 +797,7 @@ void WifiSelectionActivity::loop() {
         RenderLock lock(*this);
         // User chose "Forget network" - forget the network
         WIFI_STORE.removeCredential(selectedSSID);
+        if (isJoined(selectedSSID)) WiFi.disconnect();
         // Update the network list to reflect the change
         const auto network = find_if(networks.begin(), networks.end(),
                                      [this](const WifiNetworkInfo& net) { return net.ssid == selectedSSID; });
@@ -879,16 +954,22 @@ void WifiSelectionActivity::render(RenderLock&&) {
   // full-width rect at metrics.topPadding that every other caller uses; the
   // safe-area `screen` would inset it twice.
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
-                 tr(STR_WIFI_NETWORKS), countStr);
+                 settingsPage ? tr(STR_FERN_WIFI) : tr(STR_WIFI_NETWORKS),
+                 settingsPage && state != WifiSelectionState::NETWORK_LIST ? nullptr : countStr);
   GUI.drawSubHeader(renderer,
                     Rect{screen.x, metrics.topPadding + metrics.headerHeight, screen.width, metrics.tabBarHeight},
                     cachedMacAddress.c_str());
 
   switch (state) {
+    case WifiSelectionState::RADIO_OFF:
+      renderUi();
+      break;
     case WifiSelectionState::AUTO_CONNECTING:
+      if (settingsPage) renderUi();
       renderConnecting(&screen, &metrics);
       break;
     case WifiSelectionState::SCANNING:
+      if (settingsPage) renderUi();
       renderConnecting(&screen, &metrics);  // Reuse connecting screen with different message
       break;
     case WifiSelectionState::NETWORK_LIST:
@@ -898,6 +979,7 @@ void WifiSelectionActivity::render(RenderLock&&) {
       // Transitioning to/from the SSID keyboard subactivity - nothing to draw
       break;
     case WifiSelectionState::CONNECTING:
+      if (settingsPage) renderUi();
       renderConnecting(&screen, &metrics);
       break;
     case WifiSelectionState::CONNECTED:
@@ -941,7 +1023,7 @@ void WifiSelectionActivity::buildListScreen(UiScreen& screen) {
     return;
   }
 
-  if (networks.empty()) {
+  if (networkRowItems.empty()) {
     screen.centeredText(tr(STR_NO_NETWORKS), screen.theme().bodyText);
     if (mappedInput.hasTouch()) {
       // Touch has no OK button to rescan with; offer the retry on screen instead
@@ -965,7 +1047,8 @@ void WifiSelectionActivity::buildListScreen(UiScreen& screen) {
   // call (see rebuildNetworkRowItems()) and reused here on every repaint.
   fui::ListProps props;
   props.items = networkRowItems.data();
-  props.count = static_cast<uint16_t>(networkRowItems.size());
+  // Only the switch until there are networks to choose from.
+  props.count = state == WifiSelectionState::NETWORK_LIST ? static_cast<uint16_t>(networkRowItems.size()) : 1;
   props.action = ACTION_ROW;
   // Tap opens; long-press a saved network forgets it (physical buttons stay in loop()).
   props.inputMask = fui::InputTouch | fui::InputLongPress;
@@ -975,8 +1058,8 @@ void WifiSelectionActivity::buildListScreen(UiScreen& screen) {
   props.labelText = screen.theme().bodyText;
   props.labelText.maxLines = 2;
   props.balanceWrappedLabelWithValue = false;
-  listNav.selected = static_cast<int>(selectedNetworkIndex);
-  pager.sync(screen, listNav, props, static_cast<int>(networks.size()), ACTION_PAGE,
+  listNav.selected = static_cast<int>(selectedNetworkIndex) + (settingsPage ? 1 : 0);
+  pager.sync(screen, listNav, props, static_cast<int>(props.count), ACTION_PAGE,
              !UiListActivity::sideKeysTurnPages());
   screen.list(props);
 }
@@ -1131,6 +1214,10 @@ void WifiSelectionActivity::renderConnectionFailed(const Rect* screen, const The
 }
 
 void WifiSelectionActivity::onComplete(const bool connected) {
+  if (settingsPage && connected) {
+    startWifiScan();  // back to the list, now with this network marked
+    return;
+  }
   ActivityResult result;
   result.isCancelled = !connected;
   if (connected) {

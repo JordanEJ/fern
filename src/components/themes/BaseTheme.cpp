@@ -456,6 +456,9 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
   props.borderEdges = fui::EdgeBottom;
   props.titleText = tokens.titleText;
   props.titleText.align = tokens.headerTitleAlign;
+  if (showBackButton && props.titleText.align == fui::TextAlign::Left) {
+    HeaderBackTapTarget::coverTitle(ui.target.inkBounds(props.titleText.font, title, props.titleText).width, band.width);
+  }
   // Compact Home titles use a 12px visible gap below the clock. Centering
   // font line boxes in the short band does not achieve this because the clock
   // and title have different ink metrics, especially on inset panels.
