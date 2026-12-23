@@ -1,15 +1,49 @@
 #include "HalClock.h"
 
+#include <BoardConfig.h>
 #include <Logging.h>
 #include <WiFi.h>
 #include <esp_sntp.h>
 #include <time.h>
+
+#if FREEINK_DEVICE_EEGO_A4 && !defined(SIMULATOR)
+#include <I2cBusLock.h>
+#include <Wire.h>
+#endif
 
 HalClock halClock;  // Singleton instance
 
 void HalClock::begin() {
   _available = _sdkRtc.begin();
   LOG_INF("CLK", _available ? "SDK RTC found" : "RTC not found");
+  if (_available) startIfStopped();
+}
+
+void HalClock::startIfStopped() {
+#if FREEINK_DEVICE_EEGO_A4 && !defined(SIMULATOR)
+  // The stock firmware clears the time by setting the PCF8563's STOP bit. Setting the time does not
+  // clear that bit, so the clock would show the right time once and then stand still.
+  constexpr uint8_t CONTROL_1 = 0x00;
+  constexpr uint8_t SECONDS = 0x02;
+  constexpr uint8_t STOP_OR_TEST = 0x20 | 0x80;
+  constexpr uint8_t TIME_NOT_VALID = 0x80;
+  const freeink::I2cBusLock busLock;
+  const uint8_t addr = BoardConfig::ACTIVE.sensors.rtcAddr;
+  auto& wire = BoardConfig::ACTIVE.sensors.i2cBus == 1 ? Wire1 : Wire;
+  wire.beginTransmission(addr);
+  wire.write(CONTROL_1);
+  if (wire.endTransmission(false) != 0 || wire.requestFrom(addr, static_cast<uint8_t>(1)) < 1) return;
+  const uint8_t control = wire.read();
+  if ((control & STOP_OR_TEST) == 0) return;
+  const auto write = [&wire, addr](const uint8_t reg, const uint8_t value) {
+    wire.beginTransmission(addr);
+    wire.write(reg);
+    wire.write(value);
+    return wire.endTransmission() == 0;
+  };
+  _wasStopped = write(SECONDS, TIME_NOT_VALID) && write(CONTROL_1, 0);
+  LOG_INF("CLK", "RTC was stopped (control 0x%02x), %s", control, _wasStopped ? "started" : "could not start it");
+#endif
 }
 
 namespace {
@@ -82,6 +116,22 @@ bool HalClock::formatTime(char* buf, size_t bufSize, bool use12Hour) const {
   } else {
     snprintf(buf, bufSize, "%02d:%02d", local.tm_hour, local.tm_min);
   }
+  return true;
+}
+
+bool HalClock::setUtc(const time_t utc) {
+  if (!_available) return false;
+  struct tm t;
+  gmtime_r(&utc, &t);
+  const Rtc::DateTime dt{static_cast<uint16_t>(t.tm_year + 1900), static_cast<uint8_t>(t.tm_mon + 1),
+                         static_cast<uint8_t>(t.tm_mday),         static_cast<uint8_t>(t.tm_hour),
+                         static_cast<uint8_t>(t.tm_min),          static_cast<uint8_t>(t.tm_sec),
+                         static_cast<uint8_t>(t.tm_wday)};
+  if (!_sdkRtc.set(dt)) return false;
+  _cachedUtc = utc;
+  _hasCachedTime = true;
+  _lastReadMs = millis();
+  _lastPollMs = 0;
   return true;
 }
 

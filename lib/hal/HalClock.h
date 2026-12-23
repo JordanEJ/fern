@@ -9,6 +9,7 @@ extern HalClock halClock;  // Singleton
 class HalClock {
   bool _available = false;
   mutable Rtc _sdkRtc;
+  bool _wasStopped = false;
   // The RTC keeps UTC; local time comes from newlib's localtime_r under the
   // POSIX TZ rule set via setTimezone(), so zones with DST are correct
   // year-round. Cached as a UTC epoch to keep the RTC bus quiet.
@@ -19,6 +20,9 @@ class HalClock {
 
   static constexpr unsigned long CLOCK_POLL_MS = 10000;  // 10 seconds
 
+  // Starts a chip that was told to stand still, and marks its old time as not valid.
+  void startIfStopped();
+
   // The cached UTC epoch, refreshed from the chip at most every CLOCK_POLL_MS.
   bool cachedUtc(time_t& out) const;
 
@@ -28,6 +32,12 @@ class HalClock {
 
   // True if an RTC is present on this device
   bool isAvailable() const { return _available; }
+
+  // True if begin() found the clock standing still: its time is lost and has to be set again.
+  bool wasStopped() const { return _wasStopped; }
+
+  // Set the RTC. Returns true if the chip took it.
+  bool setUtc(time_t utc);
 
   // Set the POSIX TZ rule (e.g. "CET-1CEST,M3.5.0,M10.5.0/3") applied to every
   // read. nullptr/empty falls back to UTC. Drops the read cache so the change

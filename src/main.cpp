@@ -842,6 +842,12 @@ void setup() {
   // UTC-offset setting on first boot after the update).
   timezones::applyToClock();
   if (fern::sleeptimer::isWake()) runSleepTimer();
+#if !defined(SIMULATOR)
+  if (halClock.wasStopped() && SETTINGS.clockHasBeenSynced) {
+    SETTINGS.clockHasBeenSynced = 0;  // the next Wi-Fi connection sets the clock again
+    SETTINGS.saveToFile();
+  }
+#endif
   RECENT_BOOKS.loadFromFile();
   I18N.setLanguage(static_cast<Language>(SETTINGS.language));
   KOREADER_STORE.loadFromFile();
@@ -1143,6 +1149,14 @@ void loop() {
         const bool accepted = mappedInputManager.injectRemoteClick(button);
         remoteActed |= accepted;
         logSerial.print(accepted ? "KEY_OK\n" : "KEY_ERR\n");
+      } else if (cmd.startsWith("TIME ")) {
+        // CMD:TIME epoch: sets the clock, in UTC seconds.
+        const bool ok = halClock.setUtc(static_cast<time_t>(strtoll(cmd.c_str() + 5, nullptr, 10)));
+        if (ok) {
+          SETTINGS.clockHasBeenSynced = 1;
+          SETTINGS.saveToFile();
+        }
+        logSerial.print(ok ? "TIME_OK\n" : "TIME_ERR\n");
       } else if (cmd == "SLEEP") {
         // CMD:SLEEP: as holding the power button.
         logSerial.print("SLEEP_OK\n");
