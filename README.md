@@ -8,6 +8,8 @@ apps that you can write yourself. It is built on [CrossPoint Reader](https://git
 > [!WARNING]
 > This is a personal project, made and tested on one reader. It is only for the EEGO A4. Installing firmware
 > can leave a reader unable to start, so make a full backup first. You use it at your own risk.
+>
+> Claude, an AI model made by Anthropic, was used to create this project.
 
 ## What it adds to CrossPoint
 
@@ -31,6 +33,13 @@ everything apps can do.
 
 To install an app, copy its folder to `/apps` on the SD card and open **Apps**.
 
+## Install it
+
+Download the `.bin` file from [Releases](../../releases). On a reader that already runs CrossPoint or Fern,
+copy it to the SD card and use **Update from SD card** in the settings. For a reader with its original
+firmware, follow [CrossPoint's instructions](https://github.com/crosspoint-reader/crosspoint-reader#readme)
+first.
+
 ## Build it
 
 You need [PlatformIO](https://platformio.org/install/cli) and Git.
@@ -41,9 +50,7 @@ cd fern
 pio run -e eego_a4
 ```
 
-The firmware is then `.pio/build/eego_a4/firmware.bin`. On a reader that already runs CrossPoint, put that
-file on the SD card and use CrossPoint's update from the SD card. For a reader with its original firmware,
-follow [CrossPoint's instructions](https://github.com/crosspoint-reader/crosspoint-reader#readme) first.
+The firmware is then `.pio/build/eego_a4/firmware.bin`. Install it as above.
 
 To try Fern on a computer (macOS shown):
 

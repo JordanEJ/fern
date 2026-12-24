@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   build-release:
+    # Fern releases are built by fern-release.yml.
+    if: github.repository == 'crosspoint-reader/crosspoint-reader'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

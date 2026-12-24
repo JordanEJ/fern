@@ -1,0 +1,90 @@
+name: Fern release
+
+# Builds the EEGO A4 firmware and puts it in a draft release, which stays private until someone
+# publishes it. Start it by hand from the Actions tab. The version is OS_VERSION in
+# src/fern/Branding.h and the notes are docs/releases/v<version>.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PIO_ENV: eego_a4-gh_release
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Read the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^#define OS_VERSION "\([0-9.]*\)"$/\1/p' src/fern/Branding.h)"
+          test -n "$version"
+          test -s "docs/releases/v${version}.md"
+          if [ "$(gh release view "v${version}" --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; then
+            echo "::error::v${version} is already published. Raise OS_VERSION first."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: "latest"
+          enable-cache: false
+
+      # The same tool versions as CrossPoint's release.yml.
+      - name: Install PlatformIO Core
+        run: |
+          uv pip install --system -U https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip
+          uv pip install --system -U "littlefs-python>=0.16.0" "fatfs-ng>=0.1.14" "pyyaml>=6.0.2" \
+            "rich-click>=1.8.6" "zopfli>=0.2.2" "intelhex>=2.3.0" "rich>=14.0.0" "urllib3<2" \
+            "cryptography>=45.0.3" "certifi>=2025.8.3" "ecdsa>=0.19.1" "bitstring>=4.3.1" \
+            "reedsolo>=1.5.3,<1.8" "esp-idf-size>=2.0.0" "esp-coredump>=1.14.0"
+
+      - name: Pin pioarduino core inside the platform penv
+        run: |
+          set -euo pipefail
+          pio pkg install -e "$PIO_ENV"
+          uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
+
+      - name: Build
+        run: pio run -e "$PIO_ENV" -j2
+
+      - name: Prepare the files
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          bin="fern-${VERSION}-eego-a4.bin"
+          cp ".pio/build/${PIO_ENV}/firmware.bin" "dist/$bin"
+          python3 scripts/build_release_license.py --env "$PIO_ENV" --output dist/LICENSE
+          git archive --format=zip --output "dist/fern-${VERSION}-apps.zip" HEAD apps
+          (cd dist && sha256sum *.bin *.zip > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Create or refresh the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --draft --target "$GITHUB_SHA" --notes-file "docs/releases/$TAG.md"
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --draft --target "$GITHUB_SHA" \
+              --title "Fern ${TAG#v}" --notes-file "docs/releases/$TAG.md"
+          fi
