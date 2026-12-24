@@ -8,6 +8,8 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+#include <algorithm>
+
 #include "Gunzip.h"
 #include "WifiCredentialStore.h"
 
@@ -242,9 +244,17 @@ void AppNet::State::fetch(const Job& job, Result& result) {
       tooLarge = true;
       return false;
     }
-    result.body.append(reinterpret_cast<const char*>(data), length);
-    if (!job.inParts || result.body.size() < PART_BYTES) return true;
-    return pass(job, std::exchange(result.body, std::string()));
+    if (!job.inParts) {
+      result.body.append(reinterpret_cast<const char*>(data), length);
+      return true;
+    }
+    for (size_t at = 0; at < length;) {
+      const size_t count = std::min(length - at, PART_BYTES - result.body.size());
+      result.body.append(reinterpret_cast<const char*>(data) + at, count);
+      at += count;
+      if (result.body.size() == PART_BYTES && !pass(job, std::exchange(result.body, std::string()))) return false;
+    }
+    return true;
   };
   std::unique_ptr<Gunzip> gunzip;
   bool damaged = false;
