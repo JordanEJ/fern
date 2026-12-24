@@ -41,6 +41,9 @@ Connect the reader to a computer with a USB cable, wake it, and open the
 On a reader that already runs CrossPoint or Fern you can also download the `.bin` file from
 [Releases](../../releases), copy it to the SD card and use **Update from SD card** in the settings.
 
+For the quotes lock screen, put your own quotes in [`quotes.txt`](sdcard/quotes.txt), one per line, and copy it
+to the top folder of the SD card.
+
 ## Build it
 
 You need [PlatformIO](https://platformio.org/install/cli) and Git.
