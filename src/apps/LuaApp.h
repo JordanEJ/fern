@@ -61,6 +61,7 @@ class LuaApp {
   bool timerDue() const;
   bool pollNet(AppEvent& out);
   bool wantsAwake() const { return awake.load() || net.busy(); }
+  bool wantsHold() const { return holds.load(); }
   int takeBlinks() { return blinks.exchange(0); }
 
  private:
@@ -103,6 +104,7 @@ class LuaApp {
   std::vector<Timer> timers;
   std::atomic<uint32_t> nextTimer{0};  // 0 = none
   std::atomic<bool> awake{false};
+  std::atomic<bool> holds{false};  // the script has ink.hold
   std::atomic<int> blinks{0};
   int nextTimerId = 1;
   std::vector<Region> regions;

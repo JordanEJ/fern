@@ -250,7 +250,13 @@ bool LuaApp::start() {
     return false;
   }
   if (!call(0)) return false;
-  return protect([this] { return callHandler("init", 0); });
+  return protect([this] {
+    if (pushHandler("hold")) {
+      lua_pop(L, 1);
+      holds = true;
+    }
+    return callHandler("init", 0);
+  });
 }
 
 // Leaves the compiled script on the stack, or an error message.
@@ -310,7 +316,8 @@ bool LuaApp::handle(const AppEvent& event) {
 
 bool LuaApp::dispatch(const AppEvent& event) {
   switch (event.type) {
-    case AppEvent::Type::Tap: {
+    case AppEvent::Type::Tap:
+    case AppEvent::Type::Hold: {
       for (auto region = regions.rbegin(); region != regions.rend(); ++region) {
         if (event.x < region->x || event.x >= region->x + region->w || event.y < region->y ||
             event.y >= region->y + region->h) {
@@ -323,12 +330,8 @@ bool LuaApp::dispatch(const AppEvent& event) {
       }
       lua_pushinteger(L, event.x);
       lua_pushinteger(L, event.y);
-      return callHandler("tap", 2);
+      return callHandler(event.type == AppEvent::Type::Hold ? "hold" : "tap", 2);
     }
-    case AppEvent::Type::Hold:
-      lua_pushinteger(L, event.x);
-      lua_pushinteger(L, event.y);
-      return callHandler("hold", 2);
     case AppEvent::Type::Swipe:
     case AppEvent::Type::Key: {
       if (pager.shown && event.text != "confirm") {

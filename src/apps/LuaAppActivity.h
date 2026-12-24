@@ -35,11 +35,17 @@ class LuaAppActivity final : public Activity {
   unsigned long lastBackMs = 0;
   int backCount = 0;
 
+  bool holdPending = false;  // a finger went down and may become a hold
+  int holdX = 0;
+  int holdY = 0;
+  unsigned long holdStartMs = 0;
+
   int lightSteps = 0;  // on/off changes left of a blink
   bool lightWasOn = false;
   unsigned long lightChangedMs = 0;
 
   void blinkLight();
+  bool wasHeld();
   void send(AppEvent event);
   void sendNamed(AppEvent::Type type, const char* name);
   bool runScript();  // false when the app failed

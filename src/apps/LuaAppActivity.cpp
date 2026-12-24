@@ -2,15 +2,19 @@
 
 #include <GfxRenderer.h>
 #include <HalFrontlight.h>
+#include <HalGPIO.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+#include <cstdlib>
+
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
 #include "fern/StatusBar.h"
 #include "fontIds.h"
@@ -20,6 +24,8 @@ namespace {
 constexpr int FORCED_EXIT_BACKS = 3;
 constexpr unsigned long FORCED_EXIT_GAP_MS = 1500;
 constexpr size_t MAX_EVENTS = 32;
+constexpr unsigned long HOLD_MS = 500;
+constexpr int HOLD_SLOP = 50;  // below the 60 of a swipe
 }  // namespace
 
 LuaAppActivity::LuaAppActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, AppManifest manifest)
@@ -71,6 +77,27 @@ void LuaAppActivity::sendNamed(const AppEvent::Type type, const char* name) {
   send(std::move(event));
 }
 
+// True once for a finger held at holdX, holdY. The SDK's long press allows only 28 px of movement,
+// less than a finger resting on the glass drifts, and then reports a tap.
+bool LuaAppActivity::wasHeld() {
+  if (!app->wantsHold()) return false;
+  if (mappedInput.wasScreenTouchPressed(holdX, holdY)) {
+    holdStartMs = millis();
+    holdPending = !HeaderBackTapTarget::contains(holdX, holdY);
+  }
+  if (!holdPending) return false;
+  int x = 0;
+  int y = 0;
+  if (!mappedInput.isScreenTouchHeld(x, y) || std::abs(x - holdX) > HOLD_SLOP || std::abs(y - holdY) > HOLD_SLOP) {
+    holdPending = false;
+    return false;
+  }
+  if (millis() - holdStartMs < HOLD_MS) return false;
+  holdPending = false;
+  gpio.suppressTouchContact();  // lifting the finger is not a tap
+  return true;
+}
+
 void LuaAppActivity::loop() {
   using Button = MappedInputManager::Button;
   using SwipeDir = MappedInputManager::SwipeDir;
@@ -79,7 +106,10 @@ void LuaAppActivity::loop() {
     return;
   }
   blinkLight();
-  if (popup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
+  if (popup.handleInput(mappedInput, [this] { requestUpdate(); })) {
+    holdPending = false;
+    return;
+  }
 
   if (mappedInput.wasReleased(Button::Back)) {
     const unsigned long now = millis();
@@ -112,11 +142,11 @@ void LuaAppActivity::loop() {
     return;
   }
 
-  if (mappedInput.wasScreenLongPress(x, y)) {
+  if (wasHeld()) {
     AppEvent event;
     event.type = AppEvent::Type::Hold;
-    event.x = x;
-    event.y = y;
+    event.x = holdX;
+    event.y = holdY;
     send(std::move(event));
   } else if (mappedInput.wasScreenTapped(x, y)) {
     AppEvent event;
