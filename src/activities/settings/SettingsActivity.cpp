@@ -175,6 +175,8 @@ void SettingsActivity::rebuildSettings() {
   addAction(SettingsSection::General, StrId::STR_KEYBOARD_LAYOUTS, SettingAction::KeyboardLayouts);
   addAction(SettingsSection::Library, StrId::STR_BROWSE_FILES, SettingAction::BrowseFiles);
   addAction(SettingsSection::Library, StrId::STR_FILE_TRANSFER, SettingAction::FileTransfer);
+  addAction(SettingsSection::Library, StrId::STR_KOREADER_SYNC, SettingAction::KOReaderSync);
+  addAction(SettingsSection::Library, StrId::STR_OPDS_SERVERS, SettingAction::OPDSBrowser);
   addAction(SettingsSection::Library, StrId::STR_LIBRARY_REBUILD, SettingAction::RefreshLibrary);
   addAction(SettingsSection::Library, StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache);
   addAction(SettingsSection::Library, StrId::STR_FERN_MORE_OPTIONS, SettingAction::LibraryOptions);
@@ -247,7 +249,7 @@ void SettingsActivity::rebuildSettings() {
     addAction(SettingsSection::General, StrId::STR_FERN_DATE_TIME, SettingAction::ClockSettings);
   }
   addAction(SettingsSection::Reader, StrId::STR_CUSTOMISE_STATUS_BAR, SettingAction::CustomiseStatusBar);
-  // KOReader sync, OPDS servers and plugins still work but are not offered for now.
+  // CrossPoint's plugins still work but are not offered for now.
 
   // No online update: it would fetch upstream's release over this firmware.
   addAction(SettingsSection::General, StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
