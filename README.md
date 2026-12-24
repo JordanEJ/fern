@@ -41,8 +41,8 @@ Connect the reader to a computer with a USB cable, wake it, and open the
 On a reader that already runs CrossPoint or Fern you can also download the `.bin` file from
 [Releases](../../releases), copy it to the SD card and use **Update from SD card** in the settings.
 
-For the quotes lock screen, put your own quotes in [`quotes.txt`](sdcard/quotes.txt), one per line, and copy it
-to the top folder of the SD card.
+The `sd-card.zip` file in the release has the apps and example quotes for the lock screen. Copy what is inside to
+the top folder of the SD card, and put your own quotes in `quotes.txt`, one per line.
 
 ## Build it
 

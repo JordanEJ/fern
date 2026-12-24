@@ -77,9 +77,9 @@ jobs:
             ".pio/build/${PIO_ENV}/bootloader.bin" ".pio/build/${PIO_ENV}/partitions.bin" \
             ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
           python3 scripts/build_release_license.py --env "$PIO_ENV" --output dist/LICENSE
-          git archive --format=zip --output "dist/fern-${VERSION}-apps.zip" HEAD apps
-          cp sdcard/quotes.txt dist/
-          (cd dist && sha256sum *.bin *.zip *.txt > SHA256SUMS && cat SHA256SUMS)
+          # What people copy to the top folder of the SD card.
+          python3 scripts/build_sd_card.py "dist/fern-${VERSION}-sd-card.zip"
+          (cd dist && sha256sum *.bin *.zip > SHA256SUMS && cat SHA256SUMS)
 
       - name: Create or refresh the draft release
         env:
