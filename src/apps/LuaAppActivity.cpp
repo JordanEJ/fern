@@ -112,7 +112,13 @@ void LuaAppActivity::loop() {
     return;
   }
 
-  if (mappedInput.wasScreenTapped(x, y)) {
+  if (mappedInput.wasScreenLongPress(x, y)) {
+    AppEvent event;
+    event.type = AppEvent::Type::Hold;
+    event.x = x;
+    event.y = y;
+    send(std::move(event));
+  } else if (mappedInput.wasScreenTapped(x, y)) {
     AppEvent event;
     event.x = x;
     event.y = y;

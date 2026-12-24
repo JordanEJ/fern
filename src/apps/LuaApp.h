@@ -17,10 +17,10 @@ struct lua_Debug;
 // Something that happened to the running app, handed from the input task to the
 // render task, the only one that runs Lua.
 struct AppEvent {
-  enum class Type : uint8_t { Tap, Swipe, Key, Back, Net, Answer };
+  enum class Type : uint8_t { Tap, Hold, Swipe, Key, Back, Net, Answer };
   Type type = Type::Tap;
-  int x = 0;           // Tap: position. Net: request id. Answer: callback id
-  int y = 0;           // Tap: position. Net: HTTP status. Answer: chosen option (1..), 0 = none
+  int x = 0;           // Tap/Hold: position. Net: request id. Answer: callback id
+  int y = 0;           // Tap/Hold: position. Net: HTTP status. Answer: chosen option (1..), 0 = none
   std::string text{};  // Swipe/Key: name. Net: body. Answer: typed text
   bool typed = false;  // Answer: text holds an answer
   bool part = false;   // Net: a piece of the body, more follows

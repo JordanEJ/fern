@@ -216,6 +216,7 @@ follows. A handler that changed nothing visible can `return false` to skip that.
 | `ink.init()` | once, at the start |
 | `ink.draw()` | whenever the screen must be painted |
 | `ink.tap(x, y)` | a tap that hit no button or list row |
+| `ink.hold(x, y)` | a finger held still anywhere, also on a button; no tap follows |
 | `ink.swipe(direction)` | `"up"`, `"down"`, `"left"` or `"right"` |
 | `ink.key(name)` | side buttons: `"next"`, `"previous"`, `"confirm"` |
 | `ink.back()` | Home key or back arrow. Return `true` if you went back a screen; otherwise the app closes |

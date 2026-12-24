@@ -325,6 +325,10 @@ bool LuaApp::dispatch(const AppEvent& event) {
       lua_pushinteger(L, event.y);
       return callHandler("tap", 2);
     }
+    case AppEvent::Type::Hold:
+      lua_pushinteger(L, event.x);
+      lua_pushinteger(L, event.y);
+      return callHandler("hold", 2);
     case AppEvent::Type::Swipe:
     case AppEvent::Type::Key: {
       if (pager.shown && event.text != "confirm") {
