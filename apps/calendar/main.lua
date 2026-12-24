@@ -4,6 +4,8 @@ local ics = require("ics")
 local MAX_CALENDARS = 5
 local FRESH_MINUTES = 30
 local MAX_EVENTS = 900                        -- in memory, for all calendars together
+local MAX_NOTES = 150000                      -- bytes, the same
+local FORMAT = 2                              -- of the saved events; 2 has notes
 local DAY = 1440
 local MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
   "November", "December" }
@@ -23,6 +25,8 @@ local year, month = nil, nil
 local selected = nil                          -- day number
 local marks = nil                             -- by day number: what is on, for the shown month
 local shown = nil                             -- the opened event
+local pages = nil                             -- the lines of its pages
+local page = 1
 
 local function now() return ink.date().t // 60 end
 local function today() return now() // DAY end
@@ -87,13 +91,15 @@ end
 local function goToday() showMonth(ics.civil(today())) end
 
 -- About how much room the events take once saved.
-local MOST_BYTES = 60000
+local MOST_BYTES = 240000
 local function size()
   local bytes = 0
   for _, calendar in ipairs(calendars) do
     bytes = bytes + 1000
     for _, event in ipairs(calendar.events) do
       bytes = bytes + #event.t + #(event.p or "") + (event.r and 160 or 40) + 9 * #(event.x or {})
+      -- Line breaks and quotes take two bytes once saved.
+      if type(event.n) == "string" then bytes = bytes + #event.n + #event.n // 20 end
     end
   end
   return bytes
@@ -116,6 +122,7 @@ local function store()
     end
     if size() <= MOST_BYTES and ink.save("calendars", calendars) then
       ink.save("limit", limit)
+      ink.save("format", FORMAT)
       return
     end
   end
@@ -151,7 +158,7 @@ local function refresh()
     if not link then return finish() end
     loading = number
     local title = link.name or "Calendar " .. number
-    local reader = ics.reader(from, MAX_EVENTS // #links)
+    local reader = ics.reader(from, MAX_EVENTS // #links, MAX_NOTES // #links, now())
     local function done(status, body)
       local calendar = savedCalendar(link)
       if status == 200 and reader.began then
@@ -206,7 +213,7 @@ function ink.init()
   end
   calendars = kept
   goToday()
-  if missing or not updated or now() - updated > FRESH_MINUTES or now() < updated then refresh() end
+  if missing or not updated or ink.load("format") ~= FORMAT or now() - updated > FRESH_MINUTES or now() < updated then refresh() end
 end
 
 local function clock(wall) return string.format("%02d:%02d", wall % DAY // 60, wall % 60) end
@@ -328,16 +335,61 @@ local function drawDay()
     end,
     onTap = function(number)
       shown = list[number]
+      pages, page = nil, 1
       view = "event"
     end,
   }
 end
 
-local function drawEvent()
-  local event, start = shown.event, shown.start
+local LINE = 30
+local PAGE_BOTTOM = 676 -- above the page arrows
+
+local function characters(word)
+  return word:gmatch("[%z\1-\127\194-\247][\128-\191]*")
+end
+
+-- Splits a text into lines of a width, at spaces, or inside words such as long links.
+local function wrap(text, width)
+  local lines = {}
+  local widths = {}
+  local function measure(word)
+    widths[word] = widths[word] or ink.textWidth(word)
+    return widths[word]
+  end
+  local space = measure("a a") - measure("aa")
+  for part in (text .. "\n"):gmatch("(.-)\n") do
+    local line, used = {}, 0
+    for word in part:gmatch("[^ ]+") do
+      local wide = measure(word)
+      if used > 0 and used + space + wide > width then
+        lines[#lines + 1] = table.concat(line, " ")
+        line, used = {}, 0
+      end
+      if wide > width then
+        local piece, size = {}, 0
+        for character in characters(word) do
+          local more = measure(character)
+          if size + more > width then
+            lines[#lines + 1] = table.concat(piece)
+            piece, size = {}, 0
+          end
+          piece[#piece + 1] = character
+          size = size + more
+        end
+        word, wide = table.concat(piece), size
+      end
+      line[#line + 1] = word
+      used = used + (used > 0 and space or 0) + wide
+    end
+    lines[#lines + 1] = table.concat(line, " ")
+  end
+  return lines
+end
+
+-- Title, time and place. Returns the y below them.
+local function drawFacts(event, start)
   local finish = start + event.d
-  ink.header("Event")
-  local y = ink.paragraph(48, 150, 456, titleOf(event), { size = "title", bold = true, lines = 4 }) + 24
+  local y = ink.paragraph(48, 146, 456, titleOf(event), { size = "title", bold = true, lines = 3 }) + 18
   local lines = {}
   local lastDay = (event.a and finish - 1 or finish) // DAY
   if start // DAY == lastDay or finish == (start // DAY + 1) * DAY or event.d == 0 then
@@ -347,15 +399,42 @@ local function drawEvent()
     lines[1] = "From " .. dateText(start // DAY, true) .. (event.a and "" or ", " .. clock(start))
     lines[2] = "To " .. dateText(lastDay, true) .. (event.a and "" or ", " .. clock(finish))
   end
-  if event.r then lines[3] = "Repeats" end
+  if event.r then lines[2] = lines[2] .. ", repeats" end
   for _, text in ipairs(lines) do
     ink.text(48, y + 12, text, { size = "label" })
-    y = y + 40
+    y = y + 38
   end
-  ink.line(48, y + 8, 504, y + 8, 1)
-  y = y + 26
-  if event.p then y = ink.paragraph(48, y, 456, event.p, { lines = 4 }) + 14 end
+  if event.p then y = ink.paragraph(48, y, 456, event.p, { lines = 3 }) + 8 end
   ink.text(48, y + 12, "Calendar: " .. shown.calendar, { size = "small", width = 456 })
+  y = y + 38
+  ink.line(48, y, 504, y, 1)
+  return y + 26
+end
+
+local function drawEvent()
+  local event = shown.event
+  ink.header("Event")
+  local y = page == 1 and drawFacts(event, shown.start) or 156
+  if event.n == true then
+    ink.paragraph(48, y, 456, "The description was left out: there are too many long ones to keep on the reader.", { lines = 3 })
+    return
+  end
+  if not event.n then return end
+  if not pages then
+    -- The first page has what room the facts leave; the others are full.
+    pages = { {} }
+    local room = math.max(1, (PAGE_BOTTOM - y) // LINE)
+    for _, line in ipairs(wrap(event.n, 456)) do
+      if #pages[#pages] >= room then
+        pages[#pages + 1] = {}
+        room = (PAGE_BOTTOM - 156) // LINE
+      end
+      local current = pages[#pages]
+      if line ~= "" or #current > 0 then current[#current + 1] = line end
+    end
+  end
+  for index, line in ipairs(pages[page]) do ink.text(48, y + LINE * (index - 1), line) end
+  ink.pager(page, #pages, function(wanted) page = wanted end)
 end
 
 function ink.draw()

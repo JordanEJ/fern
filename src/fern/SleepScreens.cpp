@@ -148,7 +148,9 @@ bool drawSleepClock(GfxRenderer& renderer, const bool withLeaf) {
   int hour = now.tm_hour;
   if (SETTINGS.clockFormat == 1) hour = hour % 12 == 0 ? 12 : hour % 12;
   renderer.clearScreen();
-  if (withLeaf) renderer.writeFramebufferRegion(0, 0, 552, 768, art::SLEEP_LEAF);
+  if (withLeaf) {
+    if (const auto leaf = unpack(art::SLEEP_LEAF)) renderer.writeFramebufferRegion(0, 0, 552, 768, leaf.get());
+  }
   drawPair(renderer, hour, TOP_Y);
   drawPair(renderer, now.tm_min, BOTTOM_Y);
   return true;

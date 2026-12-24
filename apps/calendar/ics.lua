@@ -1,8 +1,8 @@
 -- Reads iCalendar files (RFC 5545) a piece at a time and works out when events happen.
 --
 -- Times are whole minutes since 1970 on the clock of the event's time zone ("wall" time).
--- An event is { t = title, p = place, s = start, d = minutes, a = all day, z = zone, r = rule, x = skipped }.
--- z is only there on repeating events in a zone of their own: each occurrence is converted when it is needed.
+-- An event is { t = title, p = place, n = notes, s = start, d = minutes, a = all day, z = zone, r = rule, x = skipped }.
+-- n is true where there are notes that did not fit. z is only there on repeating events in a zone of their own: each occurrence is converted when it is needed.
 local ics = {}
 
 local DAY = 1440
@@ -239,6 +239,30 @@ local function clean(text, most)
   return text:sub(1, most) .. "…"
 end
 
+local MOST_NOTES = 6000 -- bytes for one event
+
+local ENTITIES = { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'", nbsp = " " }
+
+-- Notes keep their lines. Some calendars write them as a web page: only its text is kept.
+local function cleanNotes(text)
+  text = text:sub(1, 4 * MOST_NOTES)
+  text = text:gsub("\\(.)", function(c) return (c == "n" or c == "N") and "\n" or c end):gsub("\r", "")
+  local lower = text:lower()
+  if lower:find("<br", 1, true) or lower:find("</%a") or lower:find("<p[ >]") then
+    text = text:gsub("<[bB][rR]%s*/?>", "\n"):gsub("</[pP]>", "\n"):gsub("</[dD][iI][vV]>", "\n")
+    text = text:gsub("<[lL][iI][^>]*>", "\n- "):gsub("</?%a[^>]*>", "")
+    text = text:gsub("&(%a+);", ENTITIES):gsub("&#39;", "'")
+  end
+  text = text:gsub("[\240-\247][\128-\191]*", ""):gsub("\239\184[\128-\143]", ""):gsub("\226\128\141", "")
+  text = text:gsub("\194\160", " "):gsub("[ \t]+", " "):gsub(" ?\n ?", "\n"):gsub("\n\n\n+", "\n\n")
+  text = text:gsub("^%s+", ""):gsub("%s+$", "")
+  if text == "" then return nil end
+  if #text <= MOST_NOTES then return text end
+  local most = MOST_NOTES
+  while (text:byte(most + 1) or 0) & 0xC0 == 0x80 do most = most - 1 end
+  return text:sub(1, most) .. "…"
+end
+
 -- Minutes a zone is ahead of UTC at a wall time. zone is a list of { start, offset, rule }.
 function ics.offset(zone, wall)
   local best, offset, earliest = nil, 0, nil
@@ -284,14 +308,15 @@ function ics.occurrences(event, zones, from, to, each)
 end
 
 local WANTED = {
-  SUMMARY = true, LOCATION = true, DTSTART = true, DTEND = true, DURATION = true, RRULE = true, EXDATE = true,
+  SUMMARY = true, LOCATION = true, DESCRIPTION = true, DTSTART = true, DTEND = true, DURATION = true, RRULE = true, EXDATE = true,
   ["RECURRENCE-ID"] = true, UID = true, STATUS = true, TZID = true, TZOFFSETTO = true, TZOFFSETFROM = true,
   RDATE = true, ["X-WR-CALNAME"] = true, BEGIN = true, END = true,
 }
 
 -- Reader of one calendar. Events that were over before the wall time `from` are left out. Of single events
--- it keeps the `most` earliest; reader.limit is then the time from which some are missing.
-function ics.reader(from, most)
+-- it keeps the `most` earliest; reader.limit is then the time from which some are missing. Notes may take
+-- `mostNotes` bytes: repeating events come first, then what is next after `now`, then the past.
+function ics.reader(from, most, mostNotes, now)
   local reader = { events = {}, zones = {}, name = nil, complete = false, began = false }
   local rest = ""            -- the end of the last piece, up to its line break
   local folded = nil         -- the parts of the line being read, nil when nobody wants it
@@ -299,6 +324,23 @@ function ics.reader(from, most)
   local item, change, zone   -- event, clock change and time zone being read
   local moved = {}           -- by UID: times a repeating event was moved away from
   local singles = 0
+  local notes = 0            -- bytes of notes
+
+  local function dropNotes()
+    local with = {}
+    for _, event in ipairs(reader.events) do
+      if type(event.n) == "string" then with[#with + 1] = event end
+    end
+    local function turn(event)
+      if event.r then return -1 end
+      return event.s + event.d >= now and math.max(0, event.s - now) or 1e9 + now - event.s
+    end
+    table.sort(with, function(a, b) return turn(a) < turn(b) end)
+    notes = 0
+    for _, event in ipairs(with) do
+      if notes + #event.n > mostNotes then event.n = true else notes = notes + #event.n end
+    end
+  end
 
   local function dropLatest()
     local starts = {}
@@ -308,9 +350,10 @@ function ics.reader(from, most)
     table.sort(starts)
     reader.limit = starts[most + 1]
     local kept = {}
-    singles = 0
+    singles, notes = 0, 0
     for _, event in ipairs(reader.events) do
       if event.r or event.s < reader.limit then
+        if type(event.n) == "string" then notes = notes + #event.n end
         kept[#kept + 1] = event
         if not event.r then singles = singles + 1 end
       end
@@ -360,11 +403,14 @@ function ics.reader(from, most)
     reader.events[#reader.events + 1] = {
       t = clean(event.SUMMARY and event.SUMMARY[1] or "", 90),
       p = event.LOCATION and event.LOCATION[1] ~= "" and clean(event.LOCATION[1], 90) or nil,
+      n = event.DESCRIPTION and cleanNotes(event.DESCRIPTION[1]) or nil,
       s = start, d = length, a = allDay or nil, z = zoneName, r = rule,
       uid = rule and event.UID and event.UID[1], skip = event.EXDATE, finish = event.finish,
     }
     if not rule then singles = singles + 1 end
+    notes = notes + #(reader.events[#reader.events].n or "")
     if most and singles > most + most // 2 then dropLatest() end
+    if mostNotes and notes > mostNotes + mostNotes // 4 then dropNotes() end
   end
 
   local function property(line)

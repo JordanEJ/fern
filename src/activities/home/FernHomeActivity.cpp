@@ -213,7 +213,11 @@ void FernHomeActivity::drawButton(const int item, const uint8_t* icon, const cha
 void FernHomeActivity::render(RenderLock&&) {
   if (hasBook && !coverTried) loadCover();
 
-  renderer.writeFramebufferRegion(0, 0, SCREEN_W, SCREEN_H, art::LEAF);
+  if (const auto leaf = fern::unpack(art::LEAF)) {
+    renderer.writeFramebufferRegion(0, 0, SCREEN_W, SCREEN_H, leaf.get());
+  } else {
+    renderer.clearScreen();
+  }
   drawInk(renderer, art::WORDMARK, art::WORDMARK_W, art::WORDMARK_H, fern::STATUS_LEFT,
           fern::STATUS_Y - art::WORDMARK_H / 2);
   fern::drawClock(renderer, SCREEN_W / 2, true);

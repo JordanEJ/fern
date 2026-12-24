@@ -100,11 +100,12 @@ void drawBits(const GfxRenderer& renderer, const uint8_t* bits, const int w, con
   }
 }
 
-void drawLine(const GfxRenderer& renderer, const type::Face& face, const std::string& text, int x, const int baseline) {
+void drawLine(const GfxRenderer& renderer, const type::Face& face, const uint8_t* bits, const std::string& text, int x,
+              const int baseline) {
   const auto* p = reinterpret_cast<const unsigned char*>(text.c_str());
   for (int g = nextGlyph(&p); g >= 0; g = nextGlyph(&p)) {
     const type::Glyph& glyph = face.glyphs[g];
-    drawBits(renderer, face.bits + glyph.offset, glyph.w, glyph.h, x + glyph.left, baseline + glyph.top, false);
+    drawBits(renderer, bits + glyph.offset, glyph.w, glyph.h, x + glyph.left, baseline + glyph.top, false);
     x += glyph.advance;
   }
 }
@@ -131,22 +132,27 @@ bool drawQuoteLayout(GfxRenderer& renderer, const int layout, const std::string&
   const int count = static_cast<int>(lines.size());
   step = std::min(room / count, face->size * 3 / 2);
 
-  renderer.clearScreen();
   const type::Mark& mark = *page.mark;
-  drawBits(renderer, mark.bits, mark.w, mark.h, page.markRight ? SCREEN_W - MARGIN - mark.w : MARGIN, MARK_TOP,
+  const type::Face& small = page.faces[0];
+  const auto markBits = unpack(*mark.bits);
+  const auto faceBits = unpack(*face->bits);
+  const auto smallBits = author.empty() ? nullptr : unpack(*small.bits);
+  if (!markBits || !faceBits || (!author.empty() && !smallBits)) return false;
+
+  renderer.clearScreen();
+  drawBits(renderer, markBits.get(), mark.w, mark.h, page.markRight ? SCREEN_W - MARGIN - mark.w : MARGIN, MARK_TOP,
            page.markPale);
   const int left = room - count * step;
   int baseline = page.textTop + (page.anchor == Anchor::Bottom ? left : left / 2) + (step + face->size * 7 / 10) / 2;
   for (const std::string& line : lines) {
-    drawLine(renderer, *face, line, MARGIN, baseline);
+    drawLine(renderer, *face, faceBits.get(), line, MARGIN, baseline);
     baseline += step;
   }
   if (!author.empty()) {
     const std::string name = "- " + author;
-    const type::Face& small = page.faces[0];
     const int width = widthOf(small, name);
-    drawLine(renderer, small, name, page.nameRight ? std::max(MARGIN, SCREEN_W - MARGIN - width) : MARGIN,
-             NAME_BASELINE);
+    drawLine(renderer, small, smallBits.get(), name,
+             page.nameRight ? std::max(MARGIN, SCREEN_W - MARGIN - width) : MARGIN, NAME_BASELINE);
   }
   return true;
 }

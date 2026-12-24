@@ -87,7 +87,7 @@ class LuaApp {
   static constexpr uint32_t CALL_LIMIT_MS = 3000;
   static constexpr size_t MAX_REGIONS = 64;
   static constexpr size_t MAX_TIMERS = 16;
-  static constexpr size_t MAX_DATA_BYTES = 64 * 1024;
+  static constexpr size_t MAX_DATA_BYTES = 256 * 1024;
 
   const AppManifest& manifest;
   GfxRenderer& renderer;

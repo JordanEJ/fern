@@ -96,7 +96,7 @@ A text's `y` is the middle of its line. There is no scrolling: use pages.
 | `ink.get(url, headers, function(status, body) end)` | reads a page without blocking; `headers` can be left out. On failure `status` is nil and `body` is `"wifi"`, `"failed"` or `"too_large"` (over 96 KB) |
 | `ink.get(url, headers, done, function(piece) end)` | the same for long answers, up to 8 MB: the text comes in pieces, then `done(status, "")`. Return `false` from the piece handler to leave the screen alone |
 | `ink.json(text)`, `ink.toJson(value)` | `ink.json` returns nil when the text is not JSON |
-| `ink.save(name, value)`, `ink.load(name)` | kept between runs, up to 64 KB for the app |
+| `ink.save(name, value)`, `ink.load(name)` | kept between runs, up to 256 KB for the app |
 | `ink.asset(file)` | the text of a file in the app's folder, or nil |
 | `require("name")` | another Lua file in the app's folder |
 | `ink.date([t])` | local time: `year`, `month`, `day`, `hour`, `min`, `sec`, `weekday` (1 = Monday), `t` (seconds). Takes such a `t`, `{ year =, month =, day = }`, or `{ utc = }` with seconds since 1970 in UTC |
