@@ -15,7 +15,7 @@ class HomeButtonSettingsActivity final : public UiListActivity {
   freeink::ui::ListItem rows[GESTURE_COUNT]{};
   OptionPopup optionPopup;
 
-  int listCount() const override { return GESTURE_COUNT - 1; }
+  int listCount() const override { return GESTURE_COUNT; }
   const char* headerTitle() const override { return tr(STR_HOME_BUTTON); }
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;

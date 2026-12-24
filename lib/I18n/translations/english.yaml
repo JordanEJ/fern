@@ -724,7 +724,6 @@ STR_FERN_BT_AGAIN: "Listed under My Devices already? Choose Forget This Device t
 STR_FERN_MUSIC_NONE: "Nothing playing"
 STR_FERN_MUSIC_GONE: "iPhone disconnected"
 STR_FERN_BATTERY: "Battery percentage"
-STR_FERN_SYSTEM_VERSION: "System version"
 STR_FERN_HARDWARE_VERSION: "Hardware version"
 STR_FERN_DEVICE_INFO: "Device information"
 STR_FERN_STATS: "Stats"

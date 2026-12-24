@@ -6,11 +6,6 @@
 
 namespace fui = freeink::ui;
 
-namespace {
-// Indices into home_button::FIELDS. Double tap (1) is left out for now.
-constexpr int SHOWN[] = {0, 2};
-}  // namespace
-
 bool HomeButtonSettingsActivity::handleCustomInput() {
   return optionPopup.handleInput(mappedInput, [this] { requestUpdate(); });
 }
@@ -20,11 +15,10 @@ void HomeButtonSettingsActivity::activateIndex(int index) {
   mappedInput.resetHomeButtonInput();
   app.clearTapFlash();
   nav.selected = index;
-  const int gesture = SHOWN[index];
-  const auto field = home_button::FIELDS[gesture];
+  const auto field = home_button::FIELDS[index];
   const uint8_t value = SETTINGS.*field;
   const int current = value < static_cast<uint8_t>(HomeButtonAction::Count) ? value : 0;
-  optionPopup.show(home_button::GESTURE_LABELS[gesture], home_button::ACTION_LABELS,
+  optionPopup.show(home_button::GESTURE_LABELS[index], home_button::ACTION_LABELS,
                    static_cast<int>(HomeButtonAction::Count), current, [field](int selected) {
                      SETTINGS.*field = static_cast<uint8_t>(selected);
                      SETTINGS.saveToFile();
@@ -43,9 +37,9 @@ void HomeButtonSettingsActivity::buildScreen(UiScreen& screen) {
                                                 static_cast<int16_t>(metrics.buttonHintsHeight), 0});
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
   for (int i = 0; i < listCount(); ++i) {
-    rows[i].label = I18N.get(home_button::GESTURE_LABELS[SHOWN[i]]);
+    rows[i].label = I18N.get(home_button::GESTURE_LABELS[i]);
     rows[i].actionValue = static_cast<int16_t>(i);
-    const uint8_t value = SETTINGS.*home_button::FIELDS[SHOWN[i]];
+    const uint8_t value = SETTINGS.*home_button::FIELDS[i];
     rows[i].value = value < static_cast<uint8_t>(HomeButtonAction::Count) ? I18N.get(home_button::ACTION_LABELS[value])
                                                                           : I18N.get(home_button::ACTION_LABELS[0]);
   }

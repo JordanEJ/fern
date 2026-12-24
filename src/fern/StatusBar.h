@@ -23,7 +23,9 @@ void drawStatusBar(const GfxRenderer& renderer);
 int drawTextOnLine(const GfxRenderer& renderer, int fontId, int x, int centerY, const char* text, bool centered,
                    bool bold = false, bool black = true);
 
-// The name of the system, large, centred on the screen. For the boot and lock screens.
+// The name of the system, large, centred across the screen with its middle at centerY.
+void drawNamePlate(const GfxRenderer& renderer, int centerY);
+// The same in the middle of the screen, for the boot and lock screens.
 void drawNamePlate(const GfxRenderer& renderer);
 
 }  // namespace fern

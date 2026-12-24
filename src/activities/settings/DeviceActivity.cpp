@@ -10,9 +10,17 @@
 
 #include "AboutActivity.h"
 #include "components/UITheme.h"
+#include "fontIds.h"
 #include "fern/Branding.h"
+#include "fern/StatusBar.h"
 
 namespace fui = freeink::ui;
+
+namespace {
+constexpr int LOGO_CENTER_Y = 196;
+constexpr int VERSION_CENTER_Y = 262;
+constexpr int LIST_TOP = 306;
+}  // namespace
 
 DeviceActivity::DeviceActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
     : UiListActivity("Device", renderer, mappedInput) {}
@@ -21,15 +29,13 @@ const char* DeviceActivity::headerTitle() const { return tr(STR_FERN_DEVICE); }
 
 void DeviceActivity::onEnter() {
   UiListActivity::onEnter();
-  values[0] = OS_NAME " " OS_VERSION;
-  values[1] = BoardConfig::isEegoA4() ? "EEGO A4" : BoardConfig::ACTIVE.name;
-  values[2] = "-";
+  values[0] = BoardConfig::isEegoA4() ? "EEGO A4" : BoardConfig::ACTIVE.name;
+  values[1] = "-";
 #if FREEINK_DEVICE_EEGO_A4
   uint32_t uid = 0;
-  if (HalSystem::getEegoUid(uid)) values[2] = std::to_string(uid);
+  if (HalSystem::getEegoUid(uid)) values[1] = std::to_string(uid);
 #endif
-  constexpr StrId LABELS[ROWS] = {StrId::STR_FERN_SYSTEM_VERSION, StrId::STR_FERN_HARDWARE_VERSION,
-                                  StrId::STR_FERN_DEVICE_INFO};
+  constexpr StrId LABELS[ROWS] = {StrId::STR_FERN_HARDWARE_VERSION, StrId::STR_FERN_DEVICE_INFO};
   for (int i = 0; i < ROWS; ++i) {
     items[i].label = I18N.get(LABELS[i]);
     items[i].value = values[i].c_str();
@@ -37,11 +43,16 @@ void DeviceActivity::onEnter() {
   }
 }
 
+void DeviceActivity::drawChrome() {
+  UiListActivity::drawChrome();
+  fern::drawNamePlate(renderer, LOGO_CENTER_Y);
+  const std::string version = std::string(tr(STR_VERSION)) + " " OS_VERSION;
+  fern::drawTextOnLine(renderer, UI_12_FONT_ID, renderer.getScreenWidth() / 2, VERSION_CENTER_Y, version.c_str(), true);
+}
+
 void DeviceActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
-  screen.setContentMarginFromScreen(fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0,
-                                                static_cast<int16_t>(metrics.buttonHintsHeight), 0});
-  screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
+  screen.setContentMarginFromScreen(fui::Insets{LIST_TOP, 0, static_cast<int16_t>(metrics.buttonHintsHeight), 0});
   fui::ListProps props;
   props.items = items;
   props.count = ROWS;
