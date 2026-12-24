@@ -11,15 +11,15 @@
 #include "AboutActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
-#include "fern/Branding.h"
 #include "fern/StatusBar.h"
+#include "fern/assets/about.h"
 
 namespace fui = freeink::ui;
 
 namespace {
-constexpr int LOGO_CENTER_Y = 196;
-constexpr int VERSION_CENTER_Y = 262;
-constexpr int LIST_TOP = 306;
+constexpr int LOGO_TOP = 140;
+constexpr int VERSION_TOP = 304;
+constexpr int LIST_TOP = 354;
 }  // namespace
 
 DeviceActivity::DeviceActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
@@ -45,9 +45,10 @@ void DeviceActivity::onEnter() {
 
 void DeviceActivity::drawChrome() {
   UiListActivity::drawChrome();
-  fern::drawNamePlate(renderer, LOGO_CENTER_Y);
-  const std::string version = std::string(tr(STR_VERSION)) + " " OS_VERSION;
-  fern::drawTextOnLine(renderer, UI_12_FONT_ID, renderer.getScreenWidth() / 2, VERSION_CENTER_Y, version.c_str(), true);
+  namespace art = fern::art;
+  const int width = renderer.getScreenWidth();
+  fern::drawArt(renderer, art::LOGO, art::LOGO_W, art::LOGO_H, (width - art::LOGO_W) / 2, LOGO_TOP);
+  fern::drawArt(renderer, art::VERSION, art::VERSION_W, art::VERSION_H, (width - art::VERSION_W) / 2, VERSION_TOP);
 }
 
 void DeviceActivity::buildScreen(UiScreen& screen) {

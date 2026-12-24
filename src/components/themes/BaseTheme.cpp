@@ -939,7 +939,7 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
   }
 
   // Draw Battery
-  const bool showBatteryPercentage = sb.showBatteryPercent;
+  const bool showBatteryPercentage = gpio.isUsbConnected();
 
   if (sb.showBattery) {
     GUI.drawBatteryLeft(renderer,

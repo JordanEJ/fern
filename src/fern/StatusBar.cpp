@@ -19,7 +19,6 @@ namespace fern {
 namespace {
 constexpr int PILL_W = 38;
 constexpr int PILL_H = 18;
-constexpr int LOW_BATTERY = 20;
 }  // namespace
 
 int drawTextOnLine(const GfxRenderer& renderer, const int fontId, int x, const int centerY, const char* text,
@@ -39,7 +38,8 @@ int drawTextOnLine(const GfxRenderer& renderer, const int fontId, int x, const i
   return width;
 }
 
-int drawBattery(const GfxRenderer& renderer, const int right, const int centerY) {
+int drawBattery(const GfxRenderer& renderer, const int right, const bool showPercent) {
+  constexpr int centerY = STATUS_Y;
   const int percent = std::min<int>(powerManager.getBatteryPercentage(), 100);
   const bool charging = gpio.isUsbConnected();
   const int x = right - PILL_W;
@@ -64,8 +64,7 @@ int drawBattery(const GfxRenderer& renderer, const int right, const int centerY)
       }
     }
   }
-  const bool always = SETTINGS.hideBatteryPercentage != CrossPointSettings::HIDE_ALWAYS;
-  if (always || (percent < LOW_BATTERY && !charging)) {
+  if (showPercent || charging) {
     char text[8];
     snprintf(text, sizeof(text), "%d%%", percent);
     left -= 8 + renderer.getTextWidth(UI_10_FONT_ID, text);
@@ -87,8 +86,8 @@ static int drawSymbol(const GfxRenderer& renderer, const int right, const uint8_
   return x;
 }
 
-void drawStatusIcons(const GfxRenderer& renderer, const int right) {
-  int left = drawBattery(renderer, right) - 6;
+void drawStatusIcons(const GfxRenderer& renderer, const int right, const bool showPercent) {
+  int left = drawBattery(renderer, right, showPercent) - 6;
   if (WiFi.status() == WL_CONNECTED) left = drawSymbol(renderer, left, icon_wifi_24_bits) - 2;
   if (bluetooth::connected()) drawSymbol(renderer, left, icon_bluetooth_24_bits);
 }
@@ -102,22 +101,25 @@ void drawClock(const GfxRenderer& renderer, const int x, const bool centered, co
   drawTextOnLine(renderer, UI_10_FONT_ID, x, centerY, text, centered);
 }
 
-void drawStatusBar(const GfxRenderer& renderer) {
+void drawStatusBar(const GfxRenderer& renderer, const bool showPercent) {
   drawClock(renderer, STATUS_LEFT, false);
-  drawStatusIcons(renderer, renderer.getScreenWidth() - (552 - STATUS_RIGHT));
+  drawStatusIcons(renderer, renderer.getScreenWidth() - (552 - STATUS_RIGHT), showPercent);
 }
 
-void drawNamePlate(const GfxRenderer& renderer) { drawNamePlate(renderer, renderer.getScreenHeight() / 2); }
-
-void drawNamePlate(const GfxRenderer& renderer, const int centerY) {
-  constexpr int ROW_BYTES = (art::WORDMARK_LARGE_W + 7) / 8;
-  const int left = (renderer.getScreenWidth() - art::WORDMARK_LARGE_W) / 2;
-  const int top = centerY - art::WORDMARK_LARGE_H / 2;
-  for (int y = 0; y < art::WORDMARK_LARGE_H; ++y) {
-    for (int x = 0; x < art::WORDMARK_LARGE_W; ++x) {
-      if ((art::WORDMARK_LARGE[y * ROW_BYTES + (x >> 3)] >> (7 - (x & 7))) & 1) renderer.drawPixel(left + x, top + y);
+void drawArt(const GfxRenderer& renderer, const uint8_t* bits, const int width, const int height, const int left,
+             const int top) {
+  const int rowBytes = (width + 7) / 8;
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      if ((bits[y * rowBytes + (x >> 3)] >> (7 - (x & 7))) & 1) renderer.drawPixel(left + x, top + y);
     }
   }
+}
+
+void drawNamePlate(const GfxRenderer& renderer) {
+  drawArt(renderer, art::WORDMARK_LARGE, art::WORDMARK_LARGE_W, art::WORDMARK_LARGE_H,
+          (renderer.getScreenWidth() - art::WORDMARK_LARGE_W) / 2,
+          (renderer.getScreenHeight() - art::WORDMARK_LARGE_H) / 2);
 }
 
 }  // namespace fern

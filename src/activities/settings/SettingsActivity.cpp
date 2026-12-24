@@ -50,6 +50,8 @@ bool showOnDevice(const SettingInfo& setting) {
   if (setting.valuePtr == &CrossPointSettings::fadingFix && !CrossPointSettings::fadingFixSupported()) return false;
   // One look for the whole OS.
   if (setting.valuePtr == &CrossPointSettings::uiTheme) return false;
+  // The number shows while charging and in the control centre; there is nothing to choose.
+  if (setting.valuePtr == &CrossPointSettings::hideBatteryPercentage) return false;
   // Only matter while a cover or a photo is the lock screen.
   if ((setting.valuePtr == &CrossPointSettings::sleepScreenCoverMode ||
        setting.valuePtr == &CrossPointSettings::sleepScreenCoverFilter) &&
@@ -120,26 +122,12 @@ bool belongsToControlsGroup(const SettingInfo& setting, ControlsGroup group) {
 int rowRank(const SettingInfo& setting) {
   if (setting.valuePtr == &CrossPointSettings::screenInverted) return 0;
   if (setting.valuePtr == &CrossPointSettings::refreshFrequency) return 1;
-  if (setting.key && std::strcmp(setting.key, "hideBatteryPercentage") == 0) return 2;
   if (setting.valuePtr == &CrossPointSettings::sleepScreen) return 3;
   if (setting.valuePtr == &CrossPointSettings::sleepScreenCoverMode) return 4;
   if (setting.valuePtr == &CrossPointSettings::sleepScreenCoverFilter) return 5;
   if (setting.valuePtr == &CrossPointSettings::sleepTimeoutMinutes) return 6;
   if (setting.valuePtr == &CrossPointSettings::autoPowerOff) return 7;
   return 8;
-}
-
-// The stored value says when to HIDE the number; the row is a plain on/off for showing it.
-void makeBatteryRow(SettingInfo& setting) {
-  setting.nameId = StrId::STR_FERN_BATTERY;
-  setting.valuePtr = nullptr;
-  setting.enumValues = {StrId::STR_STATE_OFF, StrId::STR_STATE_ON};
-  setting.valueGetter = [] {
-    return static_cast<uint8_t>(SETTINGS.hideBatteryPercentage != CrossPointSettings::HIDE_ALWAYS);
-  };
-  setting.valueSetter = [](const uint8_t on) {
-    SETTINGS.hideBatteryPercentage = on ? CrossPointSettings::HIDE_NEVER : CrossPointSettings::HIDE_ALWAYS;
-  };
 }
 
 // Device-only action rows added per section, beyond the shared list.
@@ -215,7 +203,6 @@ void SettingsActivity::rebuildSettings() {
     if (section == SettingsSection::Controls && setting.valuePtr == &CrossPointSettings::longPressButtonBehavior) {
       setting.nameId = StrId::STR_PAGE_TURN_LONG_PRESS;
     }
-    if (setting.valuePtr == &CrossPointSettings::hideBatteryPercentage) makeBatteryRow(setting);
     settings.push_back(std::move(setting));
   }
   if (section == SettingsSection::Display || section == SettingsSection::Sleep) {

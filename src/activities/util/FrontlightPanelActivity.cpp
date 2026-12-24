@@ -24,6 +24,7 @@
 #include "components/icons/readerToolbarIcons.h"
 #include "fern/Bluetooth.h"
 #include "fern/Phone.h"
+#include "fern/StatusBar.h"
 #include "util/SlideSwitch.h"
 
 namespace fui = freeink::ui;
@@ -455,18 +456,14 @@ void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
   screen.sheet(sheetProps, static_cast<int16_t>(panelBottom));
   screen.insetContent(fui::Insets{0, kPanelSideMargin, 0, kPanelSideMargin});
 
-  // Reuse the exact battery renderer and header rectangle used by Home. Call
-  // the base implementation directly because RoundedRaff suppresses its
-  // untitled Home header.
+  // The usual status bar, here with the battery percentage as well.
   {
     const auto& metrics = UITheme::getInstance().getMetrics();
     screen.spacer(theme.spaceMd);
     const int16_t bandH = std::max<int16_t>(static_cast<int16_t>(metrics.batteryHeight),
                                             screen.target().lineHeight(theme.smallText.font));
     screen.takeTop(bandH, theme.spaceMd);
-    UITheme::getInstance().getTheme().BaseTheme::drawHeader(
-        renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.homeTopPadding - metrics.topPadding},
-        nullptr);
+    fern::drawStatusBar(renderer, true);
   }
 
   if (Frontlight.present()) {
