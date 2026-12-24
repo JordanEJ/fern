@@ -3,6 +3,7 @@ name: Fern release
 # Builds the EEGO A4 firmware and puts it in a draft release, which stays private until someone
 # publishes it. Start it by hand from the Actions tab. The version is OS_VERSION in
 # src/fern/Branding.h and the notes are docs/releases/v<version>.md.
+# After publishing, run the "Installer page" workflow in JordanEJ/fern-installer to update the installer.
 on:
   workflow_dispatch:
 
