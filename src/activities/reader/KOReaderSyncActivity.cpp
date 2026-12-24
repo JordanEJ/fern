@@ -502,7 +502,7 @@ void KOReaderSyncActivity::buildResultScreen(UiScreen& screen) {
     // of FreeInkUI's touch-target-sized default (see
     // UiListActivity::syncListViewport); actionsBand must use the same value
     // or the band and the rows it contains fall out of sync.
-    int16_t actionRowHeight = screen.theme().rowHeight;
+    int16_t actionRowHeight = std::max(screen.theme().rowHeight, screen.theme().listTouchMinRowHeight);
     if (!mappedInput.hasTouch()) {
       actionRowHeight = static_cast<int16_t>(UITheme::getInstance().getMetrics().listRowHeight);
       actionProps.rowHeight = actionRowHeight;
@@ -539,7 +539,7 @@ void KOReaderSyncActivity::buildResultScreen(UiScreen& screen) {
     actionProps.scrollIndicator = false;
     // See the equivalent override above; keeps actionsBand in sync with the
     // row height actually used on non-touch hardware (X3/X4).
-    int16_t actionRowHeight = screen.theme().rowHeight;
+    int16_t actionRowHeight = std::max(screen.theme().rowHeight, screen.theme().listTouchMinRowHeight);
     if (!mappedInput.hasTouch()) {
       actionRowHeight = static_cast<int16_t>(UITheme::getInstance().getMetrics().listRowHeight);
       actionProps.rowHeight = actionRowHeight;
