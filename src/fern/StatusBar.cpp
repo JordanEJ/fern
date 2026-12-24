@@ -11,6 +11,7 @@
 
 #include "CrossPointSettings.h"
 #include "components/icons/listIcons.h"
+#include "fern/Bluetooth.h"
 #include "fern/NamePlateArt.h"
 #include "fontIds.h"
 
@@ -73,20 +74,23 @@ int drawBattery(const GfxRenderer& renderer, const int right, const int centerY)
   return left;
 }
 
-void drawStatusIcons(const GfxRenderer& renderer, const int right) {
-  const int left = drawBattery(renderer, right);
-  if (WiFi.status() != WL_CONNECTED) return;
-  // Clear bits are ink.
+// Draws a 24 px symbol that ends `right` of it, on the status line. Clear bits are ink.
+static int drawSymbol(const GfxRenderer& renderer, const int right, const uint8_t* bits) {
   constexpr int SIZE = 24;
-  const int x = left - 6 - SIZE;
+  const int x = right - SIZE;
   const int y = STATUS_Y - SIZE / 2;
   for (int row = 0; row < SIZE; ++row) {
     for (int col = 0; col < SIZE; ++col) {
-      if (!((icon_wifi_24_bits[row * (SIZE / 8) + col / 8] >> (7 - col % 8)) & 1)) {
-        renderer.drawPixel(x + col, y + row, true);
-      }
+      if (!((bits[row * (SIZE / 8) + col / 8] >> (7 - col % 8)) & 1)) renderer.drawPixel(x + col, y + row, true);
     }
   }
+  return x;
+}
+
+void drawStatusIcons(const GfxRenderer& renderer, const int right) {
+  int left = drawBattery(renderer, right) - 6;
+  if (WiFi.status() == WL_CONNECTED) left = drawSymbol(renderer, left, icon_wifi_24_bits) - 2;
+  if (bluetooth::connected()) drawSymbol(renderer, left, icon_bluetooth_24_bits);
 }
 
 void drawClock(const GfxRenderer& renderer, const int x, const bool centered, const int centerY) {

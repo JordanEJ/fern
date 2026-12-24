@@ -34,6 +34,17 @@ class FrontlightPanelActivity final : public Activity, private UiAppHost {
   uint8_t touchModeRestore = CrossPointSettings::TOUCH_READER_ON;
   int panelBottom = 0;
 
+  // The iPhone's music, under the icons. Once shown it stays while the panel is open, because a panel
+  // that shrinks would leave its old edge behind.
+  bool musicShown = false;
+  uint32_t musicRevision = 0;
+  unsigned long musicDrawnMs = 0;
+  unsigned long musicChangedMs = 0;  // 0 = nothing new to draw
+  char musicTime[12] = "";
+  void addMusicStrip(UiScreen& screen);
+  void watchMusic();
+  static void onMusicEvent(const freeink::ui::ActionEvent& event, void* user);
+
   // Quick settings, left to right: night mode, refresh, orientation, touch, Wi-Fi, Bluetooth
   // (builds without Bluetooth open its page instead of switching it).
   static constexpr int kTileCount = 6;

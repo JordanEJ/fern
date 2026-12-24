@@ -12,6 +12,7 @@
 #include "components/UITheme.h"
 #include "util/PluginEvents.h"
 #include "util/SlideSwitch.h"
+#include "fern/Bluetooth.h"
 
 namespace fui = freeink::ui;
 
@@ -83,7 +84,7 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   if (Frontlight.present() && !slideSwitchOwnsLight()) {
     items.push_back({MenuAction::FRONTLIGHT, StrId::STR_FRONTLIGHT});
   }
-  if (bleturner::status().compiledIn && SETTINGS.ble.peerAddr[0] != '\0') {
+  if (fern::bluetooth::use() == fern::bluetooth::Use::Remote && SETTINGS.ble.peerAddr[0] != '\0') {
     items.push_back({MenuAction::BLUETOOTH, StrId::STR_BT_PAGE_TURNER});
   }
   if (SETTINGS.dictionaryName[0] != '\0') {
@@ -107,9 +108,7 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
 }
 
 void EpubReaderMenuActivity::toggleBluetooth() {
-  SETTINGS.ble.enabled = SETTINGS.ble.enabled ? 0 : 1;
-  if (!SETTINGS.ble.enabled) bleturner::switchOff();
-  SETTINGS.saveToFile();
+  fern::bluetooth::setOn(!fern::bluetooth::isOn());
   // Enabling waits for the main-loop lifecycle's reader heap gates, then says in the status bar
   // whether a remote linked.
   if (SETTINGS.ble.enabled) bleturner::requestConnect();

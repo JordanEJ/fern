@@ -59,6 +59,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
+#include "fern/Bluetooth.h"
 #include "fern/SleepScreens.h"
 #include "fern/SleepTimer.h"
 #include "fontIds.h"
@@ -609,7 +610,8 @@ void enterDeepSleep(bool fromTimeout = false) {
 
   // Stop Bluetooth before plugin delivery can start WiFi; a timeout defers delivery.
   deepSleepInProgress = true;
-  const bool bluetoothStopped = bleturner::beforeSleep(2000);
+  const bool phoneStopped = fern::bluetooth::beforeSleep(2500);
+  const bool bluetoothStopped = bleturner::beforeSleep(2000) && phoneStopped;
   if (!bluetoothStopped) LOG_ERR("SLP", "Bluetooth did not stop; deferring sleep-event delivery");
   sleepJoinFailed = false;
   deliverSleepPluginEvents(bluetoothStopped);
@@ -1092,6 +1094,13 @@ void loop() {
   scene.storageBusy = activityManager.requiresExclusiveStorageLoop();
   scene.wifiOn = WiFi.getMode() != WIFI_MODE_NULL;
   bool remoteActed = bleturner::tick(scene);
+  fern::bluetooth::tick(scene.storageBusy, scene.pageShown || millis() > 5000);
+  // The symbol in the status bar follows the link; the book has none, and other screens draw it next time.
+  static bool bluetoothShown = false;
+  if (homeShown && bluetoothShown != fern::bluetooth::connected()) {
+    bluetoothShown = !bluetoothShown;
+    activityManager.requestUpdate();
+  }
 
   if (activityManager.requiresExclusiveStorageLoop()) {
     // USB Drive handed the raw SD card to the host. Do not run screenshots,

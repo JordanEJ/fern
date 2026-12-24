@@ -11,6 +11,7 @@
 #include "I18nKeys.h"
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
+#include "fern/Bluetooth.h"
 
 namespace fui = freeink::ui;
 
@@ -66,7 +67,7 @@ void BleSettingsActivity::loop() {
 const char* BleSettingsActivity::headerTitle() const {
   switch (view) {
     case View::Menu:
-      return tr(STR_BT_PAGE_TURNER);
+      return tr(STR_FERN_BT_REMOTES);
     case View::Scan:
       return tr(STR_BT_SCAN);
     case View::Paired:
@@ -214,12 +215,8 @@ void BleSettingsActivity::activateIndex(const int index) {
     case View::Menu:
       switch (static_cast<MenuAction>(code)) {
         case MenuAction::Enable:
-          SETTINGS.ble.enabled = SETTINGS.ble.enabled ? 0 : 1;
-          if (SETTINGS.ble.enabled)
-            bleturner::switchOn();
-          else
-            bleturner::switchOff();
-          SETTINGS.saveToFile();
+          fern::bluetooth::setOn(!fern::bluetooth::isOn());
+          if (SETTINGS.ble.enabled) bleturner::switchOn();
           break;
         case MenuAction::Scan:
           bleturner::scan(SCAN_MS);

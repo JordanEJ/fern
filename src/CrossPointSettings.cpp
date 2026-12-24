@@ -133,6 +133,10 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   }
 
   bleturner::writeJson(ble, doc);
+  doc["bluetoothOn"] = bluetoothOn;
+  doc["bluetoothUse"] = bluetoothUse;
+  doc["phoneAddr"] = phoneAddr;
+  doc["phoneName"] = phoneName;
 }
 
 bool CrossPointSettings::fromJson(JsonVariantConst doc) {
@@ -326,6 +330,11 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   if (!bleturner::readJson(ble, doc)) {
     needsResave = true;
   }
+  bluetoothOn = (doc["bluetoothOn"] | uint8_t{0}) ? 1 : 0;
+  bluetoothUse = clamp(doc["bluetoothUse"] | uint8_t{1}, 3, 1);
+  copyToField(phoneAddr, doc["phoneAddr"] | "", sizeof(phoneAddr));
+  copyToField(phoneName, doc["phoneName"] | "", sizeof(phoneName));
+  if (!bluetoothOn || bluetoothUse != 2) ble.enabled = 0;
 
   if (needsResave) {
     LOG_DBG("CPS", "Resaving settings to update format");

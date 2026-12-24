@@ -1,6 +1,5 @@
 #include "FrontlightPanelActivity.h"
 
-#include <BlePageTurner.h>
 #include <FreeInkUIIcon.h>
 #include <GfxRenderer.h>
 #include <HalFrontlight.h>
@@ -23,6 +22,8 @@
 #include "components/icons/customListIcons.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/readerToolbarIcons.h"
+#include "fern/Bluetooth.h"
+#include "fern/Phone.h"
 #include "util/SlideSwitch.h"
 
 namespace fui = freeink::ui;
@@ -34,6 +35,7 @@ constexpr fui::ActionId ACTION_TOGGLE = 3;
 constexpr fui::ActionId ACTION_BRIGHTNESS_STEP = 4;
 constexpr fui::ActionId ACTION_WARMTH_STEP = 5;
 constexpr fui::ActionId ACTION_TILE = 6;  // value = tile index
+constexpr fui::ActionId ACTION_MUSIC = 7;  // value = fern::ams::Command
 
 // iOS-style geometry. The panel is a card hanging from the top of the screen:
 // a grabber, full-width slider pills, then a row of quick-setting icons. The chrome
@@ -51,6 +53,15 @@ constexpr int BRIGHTNESS_STEP = 1;
 // button next to the slider is for, so a 0% "on" level would only be a second,
 // worse way to reach the same place.
 constexpr uint8_t MIN_BRIGHTNESS = 1;
+
+// The music strip: song and artist beside three buttons, then how far the song is.
+constexpr int16_t kMusicButtonWidth = 54;
+constexpr int16_t kMusicRowHeight = 56;
+constexpr int16_t kMusicBarHeight = 6;
+// How often the bar moves by itself: each step redraws the panel.
+constexpr unsigned long MUSIC_STEP_MS = 10000;
+// A new song arrives in pieces (title, artist, length): draw them together.
+constexpr unsigned long MUSIC_SETTLE_MS = 350;
 
 uint8_t percentFromPermille(const int16_t permille) {
   int value = (static_cast<int>(permille) * 100 + 500) / 1000;
@@ -87,6 +98,12 @@ void FrontlightPanelActivity::onEnter() {
   app.on(ACTION_BRIGHTNESS_STEP, &FrontlightPanelActivity::onBrightnessStepEvent, this);
   app.on(ACTION_WARMTH_STEP, &FrontlightPanelActivity::onWarmthStepEvent, this);
   app.on(ACTION_TILE, &FrontlightPanelActivity::onTileEvent, this);
+  app.on(ACTION_MUSIC, &FrontlightPanelActivity::onMusicEvent, this);
+  fern::bluetooth::nudge();
+  musicShown = false;
+  musicRevision = fern::phone::revision();
+  musicChangedMs = 0;
+  musicDrawnMs = millis();
   app.setScreen(&FrontlightPanelActivity::panelScreen, this);
   requestUpdate();
 }
@@ -190,17 +207,20 @@ void FrontlightPanelActivity::runTile(const int idx) {
     case 4:  // Wi-Fi
       toggleWifi();
       break;
-    case 5:  // Bluetooth page turner
-      if (!bleturner::status().compiledIn) {
+    case 5: {  // Bluetooth
+      using fern::bluetooth::Use;
+      const Use use = fern::bluetooth::use();
+      const bool ready = (use == Use::Music && SETTINGS.phoneAddr[0] != '\0') ||
+                         (use == Use::Remote && SETTINGS.ble.peerAddr[0] != '\0');
+      // Nothing to connect to yet: the page is where that is set up.
+      if (!fern::bluetooth::available() || (!fern::bluetooth::isOn() && !ready)) {
         openBluetoothPage();
         break;
       }
-      SETTINGS.ble.enabled = SETTINGS.ble.enabled ? 0 : 1;
-      // The panel suspends the radio; tick() reconnects in an eligible screen.
-      if (!SETTINGS.ble.enabled) bleturner::switchOff();
-      SETTINGS.saveToFile();
+      fern::bluetooth::setOn(!fern::bluetooth::isOn());
       requestUpdate();
       break;
+    }
     default:
       break;
   }
@@ -278,7 +298,27 @@ bool FrontlightPanelActivity::handleHomeGesture() {
   return true;
 }
 
+void FrontlightPanelActivity::onMusicEvent(const fui::ActionEvent& event, void*) {
+  fern::phone::send(static_cast<fern::ams::Command>(event.value));
+}
+
+void FrontlightPanelActivity::watchMusic() {
+  const unsigned long now = millis();
+  if (fern::phone::revision() != musicRevision) {
+    musicRevision = fern::phone::revision();
+    if (musicChangedMs == 0) musicChangedMs = now | 1;
+  }
+  const bool settled = musicChangedMs != 0 && now - musicChangedMs >= MUSIC_SETTLE_MS;
+  const bool step = musicShown && now - musicDrawnMs >= MUSIC_STEP_MS && fern::phone::track().playing;
+  if (!settled && !step) return;
+  const bool connected = fern::phone::state() == fern::phone::State::Connected;
+  musicChangedMs = 0;
+  musicDrawnMs = now;
+  if (musicShown || connected) requestUpdate();
+}
+
 void FrontlightPanelActivity::loop() {
+  if (!draggingSlider) watchMusic();
   const auto touch = routeTouch(mappedInput, false, /*routeHeld=*/true);
   if (touch.routed) {
     if (app.invalidated()) requestUpdate();
@@ -346,6 +386,7 @@ int FrontlightPanelActivity::computePanelBottom() const {
   // Icons are touch targets, so a buttons-only board gets no row and the
   // sheet is exactly the frontlight controls.
   if (mappedInput.hasTouch()) y += kQuickControlSize;
+  if (musicShown) y += 2 * tokens.spaceLg + kMusicRowHeight + tokens.spaceSm + lineHeight;
   // The sheet's grabber band: content margin + grabber + air to the edge.
   // buildPanelScreen() feeds the same theme spacings into SheetProps.
   y += 2 * (tokens.spaceLg + tokens.spaceMd) + kGrabberHeight;
@@ -432,7 +473,7 @@ void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
   // Match the reader toolbar's equal icon slots; the full slot is the touch target.
   if (mappedInput.hasTouch()) {
     const bool wifiOn = WiFi.getMode() != WIFI_MODE_NULL;
-    const bool bluetoothOn = bleturner::status().compiledIn && SETTINGS.ble.enabled != 0;
+    const bool bluetoothOn = fern::bluetooth::isOn();
     constexpr int tileCount = kTileCount;
     const fui::BitmapRef icons[kTileCount] = {
         fui::bitmapFromIcon(icon_moon_32), fui::bitmapFromIcon(icon_refresh_cw_32),
@@ -479,10 +520,90 @@ void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
                                (id == 3 && slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_TOUCH_CONTROLS));
       if (!switchOwned) screen.frame().hit(slot, ACTION_TILE, static_cast<int16_t>(id), fui::InputTouch);
     }
+    if (musicShown) addMusicStrip(screen);
   }
 }
 
+void FrontlightPanelActivity::addMusicStrip(UiScreen& screen) {
+  const auto& theme = screen.theme();
+  auto& target = screen.target();
+  const fui::Paint ink = fui::Paint::solid(fui::Color::Black);
+  const bool connected = fern::phone::state() == fern::phone::State::Connected;
+  const auto track = fern::phone::track();
+
+  screen.spacer(theme.spaceLg);
+  const fui::Rect rule = screen.takeTop(theme.spaceLg);
+  target.fill(fui::Rect{rule.x, rule.y, rule.width, 1}, ink);
+
+  const fui::Rect row = screen.takeTop(kMusicRowHeight, theme.spaceSm);
+  const int16_t buttons = connected ? 3 * kMusicButtonWidth : 0;
+  const int16_t textWidth = static_cast<int16_t>(row.width - buttons - (buttons ? theme.spaceLg : 0));
+  const char* title = !connected ? tr(STR_FERN_MUSIC_GONE) : track.title[0] ? track.title : tr(STR_FERN_MUSIC_NONE);
+  fui::TextStyle bold = theme.bodyText;
+  bold.bold = true;
+  const int16_t titleH = target.lineHeight(bold.font);
+  const int16_t artistH = target.lineHeight(theme.smallText.font);
+  const bool twoLines = connected && track.artist[0] != '\0';
+  int16_t y = static_cast<int16_t>(row.y + (row.height - titleH - (twoLines ? artistH : 0)) / 2);
+  target.text(fui::Rect{row.x, y, textWidth, titleH}, title, bold);
+  if (twoLines) {
+    y = static_cast<int16_t>(y + titleH);
+    target.text(fui::Rect{row.x, y, textWidth, artistH}, track.artist, theme.smallText);
+  }
+
+  if (connected) {
+    using fern::ams::Command;
+    constexpr Command commands[] = {Command::PreviousTrack, Command::TogglePlayPause, Command::NextTrack};
+    const auto at = [](const int x, const int py) {
+      return fui::Point{static_cast<int16_t>(x), static_cast<int16_t>(py)};
+    };
+    const auto bar = [&](const int x, const int top, const int width, const int height) {
+      target.fill(fui::Rect{static_cast<int16_t>(x), static_cast<int16_t>(top), static_cast<int16_t>(width),
+                            static_cast<int16_t>(height)},
+                  ink);
+    };
+    const int cy = row.y + row.height / 2;
+    for (int i = 0; i < 3; ++i) {
+      const fui::Rect slot{static_cast<int16_t>(row.x + row.width - buttons + i * kMusicButtonWidth), row.y,
+                           kMusicButtonWidth, kMusicRowHeight};
+      const int cx = slot.x + slot.width / 2;
+      if (i == 0) {
+        bar(cx - 11, cy - 10, 3, 21);
+        target.triangle(at(cx + 10, cy - 10), at(cx + 10, cy + 10), at(cx - 7, cy), ink);
+      } else if (i == 2) {
+        target.triangle(at(cx - 10, cy - 10), at(cx - 10, cy + 10), at(cx + 7, cy), ink);
+        bar(cx + 8, cy - 10, 3, 21);
+      } else if (track.playing) {
+        bar(cx - 9, cy - 13, 6, 27);
+        bar(cx + 4, cy - 13, 6, 27);
+      } else {
+        target.triangle(at(cx - 9, cy - 14), at(cx - 9, cy + 14), at(cx + 14, cy), ink);
+      }
+      screen.frame().hit(slot, ACTION_MUSIC, static_cast<int16_t>(commands[i]), fui::InputTouch);
+    }
+  }
+
+  const fui::Rect line = screen.takeTop(artistH);
+  if (!connected || track.duration <= 0) return;
+  const float elapsed = fern::ams::elapsedAt(track, millis());
+  const int seconds = static_cast<int>(elapsed);
+  if (seconds >= 3600) {
+    snprintf(musicTime, sizeof(musicTime), "%d:%02d:%02d", seconds / 3600 % 100, seconds / 60 % 60, seconds % 60);
+  } else {
+    snprintf(musicTime, sizeof(musicTime), "%d:%02d", seconds / 60, seconds % 60);
+  }
+  const int16_t timeWidth = target.measureText(theme.smallText.font, musicTime, theme.smallText).width;
+  target.text(fui::Rect{static_cast<int16_t>(line.x + line.width - timeWidth), line.y, timeWidth, line.height},
+              musicTime, theme.smallText);
+  const int16_t barWidth = static_cast<int16_t>(line.width - timeWidth - theme.spaceLg);
+  const int16_t barY = static_cast<int16_t>(line.y + (line.height - kMusicBarHeight) / 2);
+  target.fill(fui::Rect{line.x, static_cast<int16_t>(barY + kMusicBarHeight / 2 - 1), barWidth, 1}, ink);
+  const int16_t played = static_cast<int16_t>(barWidth * elapsed / track.duration);
+  if (played > 0) target.fill(fui::Rect{line.x, barY, played, kMusicBarHeight}, ink, kMusicBarHeight / 2);
+}
+
 void FrontlightPanelActivity::render(RenderLock&&) {
+  if (mappedInput.hasTouch() && fern::phone::state() == fern::phone::State::Connected) musicShown = true;
   panelBottom = computePanelBottom();
 
   // fui::sheet draws the card body, its bottom rule, and the grabber during

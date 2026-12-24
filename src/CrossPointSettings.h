@@ -456,6 +456,11 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint16_t keyboardLayouts = 0;
   // Bluetooth page turner, saved under the keys lib/BlePageTurner reads and writes (BlePageTurnerJson.h).
   bleturner::Config ble;
+  // Bluetooth (fern/Bluetooth.h): the switch, what it is for, and the paired iPhone. ble.enabled follows them.
+  uint8_t bluetoothOn = 0;
+  uint8_t bluetoothUse = 1;  // fern::bluetooth::Use
+  char phoneAddr[18] = "";
+  char phoneName[32] = "";
   // Quick Resume: keep current content visible with moon icon instead of showing a static sleep screen.
   uint8_t quickResumeSleepScreen = QUICK_RESUME_NEVER;
 
