@@ -38,7 +38,7 @@ struct AppRequest {
 
 // One running Lua app: its memory, its sandbox and the `ink` functions it draws
 // and reads with. The script never sees the file system, other apps or any
-// site the user has not approved. docs/apps.md is the reference for app authors.
+// site the user has not approved. MAKING_APPS.md is the reference for app authors.
 class LuaApp {
  public:
   LuaApp(const AppManifest& manifest, GfxRenderer& renderer) : manifest(manifest), renderer(renderer) {}

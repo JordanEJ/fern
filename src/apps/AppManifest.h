@@ -4,7 +4,7 @@
 #include <vector>
 
 // An app is a folder /apps/<folder>/ on the SD card holding app.json, a Lua
-// script and an optional icon. docs/apps.md describes the format.
+// script and an optional icon. MAKING_APPS.md describes the format.
 struct AppManifest {
   static constexpr int API_VERSION = 1;
 

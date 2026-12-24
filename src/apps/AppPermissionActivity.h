@@ -3,7 +3,7 @@
 #include "AppManifest.h"
 #include "activities/Activity.h"
 
-// "Install Dreeve?": what an app asks for, with Allow and Don't allow. Saves the
+// "Install Notes?": what an app asks for, with Allow and Don't allow. Saves the
 // answer; the result's action is 1 when allowed.
 class AppPermissionActivity final : public Activity {
  public:

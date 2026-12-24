@@ -1,11 +1,6 @@
 """Draws the 60x60 one-bit icons of the apps in apps/. Needs Pillow.
-
-usage: make_app_icons.py <dreeve icon-512.png>
-The Dreeve icon is public/assets/images/manifest/icon-512.png in Dreeve's repository.
 """
 
-import math
-import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -28,19 +23,6 @@ def box(*values):
     return [v * S for v in values]
 
 
-def weather():
-    image, d = canvas()
-    for i in range(8):
-        a = math.radians(45 * i)
-        d.line(box(38 + 15 * math.cos(a), 21 + 15 * math.sin(a), 38 + 20 * math.cos(a), 21 + 20 * math.sin(a)), 0, 3 * S)
-    d.ellipse(box(28, 11, 48, 31), 255, 0, 3 * S)
-    for grow, fill in ((3, 255), (0, 0), (-3.5, 255)):
-        for x, y, r in ((17, 41, 11), (30, 34, 13), (43, 42, 10)):
-            d.ellipse(box(x - r - grow, y - r - grow, x + r + grow, y + r + grow), fill)
-        d.rectangle(box(17, 38 - max(grow, 0), 43, 52 + grow), fill)
-    save(image, "weather")
-
-
 def notes():
     image, d = canvas()
     d.rounded_rectangle(box(11, 5, 49, 55), 7 * S, 255, 0, 3 * S)
@@ -61,10 +43,5 @@ def timer():
     save(image, "timer")
 
 
-weather()
 notes()
 timer()
-if len(sys.argv) > 1:
-    icon = Image.open(sys.argv[1]).convert("RGBA")
-    white = Image.new("RGBA", icon.size, "white")
-    save(Image.alpha_composite(white, icon), "dreeve")
