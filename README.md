@@ -35,10 +35,11 @@ To install an app, copy its folder to `/apps` on the SD card and open **Apps**.
 
 ## Install it
 
-Download the `.bin` file from [Releases](../../releases). On a reader that already runs CrossPoint or Fern,
-copy it to the SD card and use **Update from SD card** in the settings. For a reader with its original
-firmware, follow [CrossPoint's instructions](https://github.com/crosspoint-reader/crosspoint-reader#readme)
-first.
+Connect the reader to a computer with a USB cable, wake it, and open the
+**[Fern installer](https://jordanej.github.io/fern-installer/)** in Chrome or Edge.
+
+On a reader that already runs CrossPoint or Fern you can also download the `.bin` file from
+[Releases](../../releases), copy it to the SD card and use **Update from SD card** in the settings.
 
 ## Build it
 
