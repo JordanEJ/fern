@@ -26,6 +26,25 @@ std::mutex wifiMutex;
 int wifiUsers = 0;
 bool wifiOurs = false;  // Wi-Fi was off before an app asked for it
 
+// Call with wifiMutex held.
+void switchOff() {
+  if (!wifiOurs) {
+    // The user turned Wi-Fi on: leave it on, saving power again.
+    if (WiFi.status() == WL_CONNECTED) WiFi.setSleep(true);
+    return;
+  }
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  wifiOurs = false;
+  LOG_INF("APPNET", "Wi-Fi off");
+}
+
+// For a running app: one that is still closing may be on the wire.
+void switchOffIfAlone() {
+  std::lock_guard<std::mutex> lock(wifiMutex);
+  if (wifiUsers == 1) switchOff();
+}
+
 // "http://host:port" of a URL.
 std::string siteOf(const std::string& url) {
   const size_t host = url.find("//");
@@ -40,24 +59,40 @@ AppNet::State::State() {
 
 AppNet::State::~State() {
   std::lock_guard<std::mutex> lock(wifiMutex);
-  if (--wifiUsers > 0) return;
-  if (!wifiOurs) {
-    // The user turned Wi-Fi on: leave it on, saving power again.
-    if (WiFi.status() == WL_CONNECTED) WiFi.setSleep(true);
-    return;
-  }
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_OFF);
+  if (--wifiUsers == 0) switchOff();
+}
+
+void AppNet::keepWifi() {
+  std::lock_guard<std::mutex> lock(wifiMutex);
   wifiOurs = false;
 }
 
 int AppNet::get(std::string url, Headers headers, const bool inParts) {
+  return add({nextId++, std::move(url), std::move(headers), inParts});
+}
+
+int AppNet::connect() {
+  if (state) state->releasing = false;
+  return add({-nextId++, {}, {}, false});
+}
+
+void AppNet::release() {
+  if (!state) return;
+  state->releasing = true;
+  // Called from the handler of the last answer, whose task is only just finishing. Waiting for it lets
+  // the screen drawn next show Wi-Fi off.
+  for (int i = 0; i < 10 && state->active.load(); ++i) delay(5);
+  std::lock_guard<std::mutex> lock(state->mutex);
+  if (!state->active.load() && state->releasing.exchange(false)) switchOffIfAlone();
+}
+
+int AppNet::add(Job job) {
   if (!state) state = std::shared_ptr<State>(makeUniqueNoThrow<State>());
   if (!state) return 0;
   std::lock_guard<std::mutex> lock(state->mutex);
   if (state->jobs.size() >= MAX_WAITING) return 0;
-  const int id = nextId++;
-  state->jobs.push_back({id, std::move(url), std::move(headers), inParts});
+  const int id = job.id;
+  state->jobs.push_back(std::move(job));
   if (state->active.load()) return id;
   auto owner = makeUniqueNoThrow<std::shared_ptr<State>>(state);
   state->active = true;
@@ -99,6 +134,7 @@ void AppNet::State::run() {
     Job job;
     {
       std::lock_guard<std::mutex> lock(mutex);
+      if (jobs.empty() && !cancelled.load() && releasing.exchange(false)) switchOffIfAlone();
       if (jobs.empty() || cancelled.load()) {
         active = false;  // under the lock: get() either sees this or the job it adds is seen here
         return;
@@ -109,7 +145,9 @@ void AppNet::State::run() {
     Result result;
     result.id = job.id;
     const bool online = joinWifi();
-    if (online) {
+    if (online && job.url.empty()) {
+      result.status = 1;
+    } else if (online) {
       fetch(job, result);
     } else {
       result.body = "wifi";
@@ -159,10 +197,13 @@ bool AppNet::State::joinWifi() {
     }
     if (WiFi.status() == WL_CONNECTED) {
       WiFi.setSleep(false);
+      LOG_INF("APPNET", "Wi-Fi joined in %lu ms", millis() - started);
       return true;
     }
     WiFi.disconnect();
   }
+  // No network near: do not leave the radio looking for one.
+  if (!cancelled.load()) switchOffIfAlone();
   return false;
 }
 

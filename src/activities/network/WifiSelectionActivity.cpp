@@ -16,6 +16,7 @@
 #include "WifiCredentialStore.h"
 #include "activities/UiListActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "apps/AppNet.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "util/PluginEvents.h"
@@ -1214,6 +1215,7 @@ void WifiSelectionActivity::renderConnectionFailed(const Rect* screen, const The
 }
 
 void WifiSelectionActivity::onComplete(const bool connected) {
+  if (connected) AppNet::keepWifi();
   if (settingsPage && connected) {
     startWifiScan();  // back to the list, now with this network marked
     return;

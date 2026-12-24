@@ -211,6 +211,7 @@ bool LuaApp::start() {
         {"cancel", &LuaApp::lCancel}, {"date", &LuaApp::lDate},
         {"millis", &LuaApp::lMillis}, {"awake", &LuaApp::lAwake},
         {"blink", &LuaApp::lBlink},   {"exit", &LuaApp::lExit},     {"log", &LuaApp::lLog},
+        {"wifi", &LuaApp::lWifi},
         {nullptr, nullptr},
     };
     luaL_newlib(state, FUNCTIONS);
@@ -353,6 +354,10 @@ bool LuaApp::dispatch(const AppEvent& event) {
       lua_rawgeti(L, LUA_REGISTRYINDEX, found->second);
       luaL_unref(L, LUA_REGISTRYINDEX, found->second);
       netCallbacks.erase(found);
+      if (event.x < 0) {  // ink.wifi(true, ...)
+        lua_pushboolean(L, event.y > 0);
+        return call(1);
+      }
       if (event.y > 0) {
         lua_pushinteger(L, event.y);
       } else {
@@ -791,6 +796,25 @@ int LuaApp::lGet(lua_State* state) {
       lua_pushvalue(state, callback + 1);
       app.partCallbacks[id] = luaL_ref(state, LUA_REGISTRYINDEX);
     }
+  }
+  lua_pushboolean(state, id != 0);
+  return 1;
+}
+
+int LuaApp::lWifi(lua_State* state) {
+  luaL_checktype(state, 1, LUA_TBOOLEAN);
+  const bool hasCallback = !lua_isnoneornil(state, 2);
+  if (hasCallback) luaL_checktype(state, 2, LUA_TFUNCTION);
+  LuaApp& app = self(state);
+  if (app.manifest.sites.empty()) return luaL_error(state, "app.json does not ask for network");
+  if (!lua_toboolean(state, 1)) {
+    app.net.release();
+    return 0;
+  }
+  const int id = app.net.connect();
+  if (id != 0 && hasCallback) {
+    lua_pushvalue(state, 2);
+    app.netCallbacks[id] = luaL_ref(state, LUA_REGISTRYINDEX);
   }
   lua_pushboolean(state, id != 0);
   return 1;

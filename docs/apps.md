@@ -95,6 +95,8 @@ A text's `y` is the middle of its line. There is no scrolling: use pages.
 | --- | --- |
 | `ink.get(url, headers, function(status, body) end)` | reads a page without blocking; `headers` can be left out. On failure `status` is nil and `body` is `"wifi"`, `"failed"` or `"too_large"` (over 96 KB) |
 | `ink.get(url, headers, done, function(piece) end)` | the same for long answers, up to 8 MB: the text comes in pieces, then `done(status, "")`. Return `false` from the piece handler to leave the screen alone |
+| `ink.wifi(false)` | finished with Wi-Fi: it goes off as soon as nothing is waiting |
+| `ink.wifi(true, function(connected) end)` | joins Wi-Fi before the first `ink.get`, to save time; the function can be left out |
 | `ink.json(text)`, `ink.toJson(value)` | `ink.json` returns nil when the text is not JSON |
 | `ink.save(name, value)`, `ink.load(name)` | kept between runs, up to 256 KB for the app |
 | `ink.asset(file)` | the text of a file in the app's folder, or nil |
@@ -107,6 +109,11 @@ A text's `y` is the middle of its line. There is no scrolling: use pages.
 | `ink.awake(true)` | no automatic sleep |
 | `ink.blink(times)` | flashes the front light |
 | `ink.exit()`, `ink.log(text)` | |
+
+Wi-Fi comes on with the first `ink.get`, joins a network saved in Settings, and goes off when the app
+closes. Call `ink.wifi(false)` once you have what you need, to save the battery; a later `ink.get` turns it
+on again, which takes a few seconds. Wi-Fi that the user had already turned on always stays on. Apps
+without `network` in app.json cannot use Wi-Fi.
 
 Only GET requests exist, and redirects are not followed. Certificates of `https` sites are not checked,
 as in the rest of the firmware, so do not send valuable keys over networks you do not trust.

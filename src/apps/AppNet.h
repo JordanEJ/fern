@@ -10,7 +10,7 @@
 
 // Web requests of the running app, on their own task so the screen and buttons
 // stay live. Wi-Fi joins a saved network for the first request and goes off when
-// the app closes. When a site cannot be reached, what is waiting for it fails too, so
+// the app says so or closes, unless the user had turned it on. When a site cannot be reached, what is waiting for it fails too, so
 // a page of requests takes one timeout and not ten. GET only; redirects are not followed, so a request never
 // leaves the site the user approved (the caller checks the URL).
 class AppNet {
@@ -26,6 +26,12 @@ class AppNet {
   ~AppNet() { stop(); }
   // Returns the request's id, or 0 when too many are waiting.
   int get(std::string url, Headers headers, bool inParts);
+  // Joins Wi-Fi without asking for anything. The Result has a negative id, and status 1 when it worked.
+  int connect();
+  // Wi-Fi goes off once nothing is waiting any more. The next request turns it on again.
+  void release();
+  // The user turned Wi-Fi on themselves: from now on no app turns it off.
+  static void keepWifi();
   bool poll(Result& out);
   bool busy() const { return state && state->active.load(); }
   // Drops everything at once. A request on the wire ends by itself in the background.
@@ -34,7 +40,7 @@ class AppNet {
  private:
   struct Job {
     int id;
-    std::string url;
+    std::string url;  // empty: only join
     Headers headers;
     bool inParts = false;
   };
@@ -48,6 +54,7 @@ class AppNet {
     std::deque<Result> results;
     std::atomic<bool> active{false};
     std::atomic<bool> cancelled{false};
+    std::atomic<bool> releasing{false};
 
     void run();
     bool joinWifi();
@@ -56,6 +63,7 @@ class AppNet {
     bool pass(const Job& job, std::string piece);
   };
   static void taskEntry(void* parameter);
+  int add(Job job);
 
   std::shared_ptr<State> state;
   int nextId = 1;

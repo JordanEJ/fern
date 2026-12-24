@@ -147,6 +147,7 @@ local function refresh()
     loading = nil
     calendars = fresh
     limit = readTo
+    ink.wifi(false)
     if not problem then updated = now() end
     store()
     ink.save("updated", updated)

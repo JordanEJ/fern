@@ -148,6 +148,7 @@ class LuaApp {
   static int lRedraw(lua_State* state);
   static int lRefresh(lua_State* state);
   static int lGet(lua_State* state);
+  static int lWifi(lua_State* state);
   static int lJson(lua_State* state);
   static int lToJson(lua_State* state);
   static int lLoad(lua_State* state);
