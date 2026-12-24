@@ -33,7 +33,8 @@ struct Curve {
 constexpr Curve CURVES[] = {
     {0, 52, 0, 78, 0, 91, 30, 91, 62},        {0, 91, 62, 91, 105, 72, 157, 38, 157},
     {0, 38, 157, 12, 157, 0, 128, 0, 97},     {0, 0, 97, 0, 50, 18, 0, 52, 0},
-    {1, 52, 0, 52, 50, 52, 100, 50, 157},     {2, 3, 32, 0, 14, 20, 1, 48, 1},
+    {1, 16, 38, 32, 30, 46, 17, 55, 0},       {1, 55, 0, 55, 50, 55, 100, 52, 156},
+    {1, 6, 156, 36, 158, 66, 154, 98, 154},   {2, 3, 32, 0, 14, 20, 1, 48, 1},
     {2, 48, 1, 72, 1, 88, 13, 91, 26},        {2, 91, 26, 96, 60, 64, 73, 39, 97},
     {2, 39, 97, 20, 117, 6, 134, 2, 156},     {2, 2, 156, 33, 152, 66, 151, 98, 149},
     {3, 6, 20, 13, 7, 28, 0, 46, 0},          {3, 46, 0, 70, 0, 86, 14, 86, 36},
@@ -99,7 +100,7 @@ void inkOf(const int digit, float& from, float& to) {
   }
 }
 
-// Two digits as a pair in the middle of the screen, by what is drawn: a 1 is much narrower than the rest.
+// Two digits as a pair in the middle of the screen, by what is drawn: their widths differ.
 void drawPair(const GfxRenderer& renderer, const int number, const int top) {
   float from[2];
   float to[2];
@@ -145,6 +146,9 @@ bool drawSleepClock(GfxRenderer& renderer, const bool withLeaf) {
   tm now{};
   if (!halClock.isAvailable() || !halClock.localTime(now) || now.tm_year < 124) return false;
   sleeptimer::drew(now);
+#if defined(SIMULATOR)
+  if (const char* pretend = getenv("FERN_CLOCK")) sscanf(pretend, "%d:%d", &now.tm_hour, &now.tm_min);
+#endif
   int hour = now.tm_hour;
   if (SETTINGS.clockFormat == 1) hour = hour % 12 == 0 ? 12 : hour % 12;
   renderer.clearScreen();
