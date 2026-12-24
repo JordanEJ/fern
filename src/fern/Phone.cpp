@@ -1,5 +1,35 @@
 #include "Phone.h"
 
+#include <HalSystem.h>
+
+#include <cstdio>
+
+#include "fern/Branding.h"
+
+namespace fern::phone {
+
+const char* readerName() {
+  static const auto name = [] {
+    struct {
+      char text[sizeof(OS_NAME) + 6] = OS_NAME;
+    } made;
+    uint32_t uid = 0;
+#if defined(SIMULATOR)
+    uid = 9900042;
+    const bool numbered = true;
+#else
+    const bool numbered = HalSystem::getEegoUid(uid);
+#endif
+    if (numbered) {
+      snprintf(made.text, sizeof(made.text), OS_NAME "-%05u", static_cast<unsigned>(uid % 100000));
+    }
+    return made;
+  }();
+  return name.text;
+}
+
+}  // namespace fern::phone
+
 #if defined(FREEINK_CAP_BLE_HID_HOST) && FREEINK_CAP_BLE_HID_HOST
 
 #include <Arduino.h>
@@ -14,8 +44,6 @@
 #include <atomic>
 #include <mutex>
 #include <string>
-
-#include "fern/Branding.h"
 
 namespace fern::phone {
 namespace {
@@ -127,7 +155,7 @@ bool bringUp() {
     LOG_ERR("PHONE", "Not enough memory: %zu free, largest %zu", heap.freeBytes, heap.largestBlockBytes);
     return false;
   }
-  if (!NimBLEDevice::init(OS_NAME)) {
+  if (!NimBLEDevice::init(readerName())) {
     LOG_ERR("PHONE", "Bluetooth did not start");
     return false;
   }
@@ -150,10 +178,12 @@ bool bringUp() {
   const NimBLEUUID uuid(ams::SERVICE);
   memcpy(wanted + 2, uuid.getValue(), 16);
   data.addData(wanted, sizeof(wanted));
-  static_assert(3 + 18 + 2 + sizeof(OS_NAME) - 1 <= 31, "the name no longer fits beside the service");
-  data.setName(OS_NAME);
+  // The name does not fit beside the service in 31 bytes: a phone that looks around asks for it.
+  static_assert(2 + sizeof(OS_NAME "-00000") - 1 <= 31, "the name is too long to offer");
+  NimBLEAdvertisementData reply;
+  reply.setName(readerName());
   auto* advertising = NimBLEDevice::getAdvertising();
-  if (!advertising->setAdvertisementData(data)) return false;
+  if (!advertising->setAdvertisementData(data) || !advertising->setScanResponseData(reply)) return false;
   const auto after = HalMemory::getInternalHeap();
   LOG_INF("PHONE", "Bluetooth is up: %zu free before, %zu after, largest %zu", heap.freeBytes, after.freeBytes,
           after.largestBlockBytes);

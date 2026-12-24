@@ -10,7 +10,6 @@
 #include "CrossPointSettings.h"
 #include "components/UITheme.h"
 #include "fern/Bluetooth.h"
-#include "fern/Branding.h"
 #include "fern/Phone.h"
 #include "fontIds.h"
 
@@ -215,7 +214,7 @@ void BluetoothActivity::drawFooter() {
       for (const StrId step : {StrId::STR_FERN_BT_STEP_1, StrId::STR_FERN_BT_STEP_2, StrId::STR_FERN_BT_STEP_3,
                                StrId::STR_FERN_BT_AGAIN}) {
         char text[128];
-        snprintf(text, sizeof(text), I18N.get(step), OS_NAME);  // only the second step has a place for it
+        snprintf(text, sizeof(text), I18N.get(step), fern::phone::readerName());  // only the second step has a place for it
         UITheme::drawCenteredWrappedText(renderer, Rect{SIDE, top, width, LINE}, UI_10_FONT_ID, text, MAX_LINES);
         top += LINE;
       }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include "CrossPointSettings.h"
 #include "activities/Activity.h"
 #include "components/UiAppHost.h"
@@ -40,6 +42,8 @@ class FrontlightPanelActivity final : public Activity, private UiAppHost {
   uint32_t musicRevision = 0;
   unsigned long musicDrawnMs = 0;
   unsigned long musicChangedMs = 0;  // 0 = nothing new to draw
+  std::atomic<int> musicSecond{-1};      // the second of the song on the screen
+  std::atomic<bool> stepPending{false};  // the next draw only moves the song on
   char musicTime[12] = "";
   void addMusicStrip(UiScreen& screen);
   void watchMusic();

@@ -18,6 +18,8 @@ enum class State : uint8_t {
   Failed,      // the radio did not start
 };
 
+// What the phone calls this reader: the OS and the last five digits of the number on the Device page.
+const char* readerName();
 // False in builds without a Bluetooth radio.
 bool compiledIn();
 // Starts the link. knownPhone: the paired phone's address; empty accepts a new one, as does `pairing`.

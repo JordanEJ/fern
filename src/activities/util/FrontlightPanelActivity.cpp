@@ -58,8 +58,8 @@ constexpr uint8_t MIN_BRIGHTNESS = 1;
 constexpr int16_t kMusicButtonWidth = 54;
 constexpr int16_t kMusicRowHeight = 56;
 constexpr int16_t kMusicBarHeight = 6;
-// How often the bar moves by itself: each step redraws the panel.
-constexpr unsigned long MUSIC_STEP_MS = 10000;
+// The time moves every second, but never faster than the screen can follow (about 0.6 s a step).
+constexpr unsigned long MUSIC_STEP_MS = 900;
 // A new song arrives in pieces (title, artist, length): draw them together.
 constexpr unsigned long MUSIC_SETTLE_MS = 350;
 
@@ -101,6 +101,8 @@ void FrontlightPanelActivity::onEnter() {
   app.on(ACTION_MUSIC, &FrontlightPanelActivity::onMusicEvent, this);
   fern::bluetooth::nudge();
   musicShown = false;
+  musicSecond = -1;
+  stepPending = false;
   musicRevision = fern::phone::revision();
   musicChangedMs = 0;
   musicDrawnMs = millis();
@@ -309,17 +311,23 @@ void FrontlightPanelActivity::watchMusic() {
     if (musicChangedMs == 0) musicChangedMs = now | 1;
   }
   const bool settled = musicChangedMs != 0 && now - musicChangedMs >= MUSIC_SETTLE_MS;
-  const bool step = musicShown && now - musicDrawnMs >= MUSIC_STEP_MS && fern::phone::track().playing;
+  bool step = false;
+  if (!settled && musicShown && now - musicDrawnMs >= MUSIC_STEP_MS) {
+    const auto track = fern::phone::track();
+    step = track.playing && track.duration > 0 && static_cast<int>(fern::ams::elapsedAt(track, now)) != musicSecond;
+  }
   if (!settled && !step) return;
   const bool connected = fern::phone::state() == fern::phone::State::Connected;
   musicChangedMs = 0;
   musicDrawnMs = now;
+  if (step) stepPending = true;
   if (musicShown || connected) requestUpdate();
 }
 
 void FrontlightPanelActivity::loop() {
-  if (!draggingSlider) watchMusic();
   const auto touch = routeTouch(mappedInput, false, /*routeHeld=*/true);
+  // Not under a finger: what it presses is drawn first.
+  if (!draggingSlider && !touch.snap.touchHeld) watchMusic();
   if (touch.routed) {
     if (app.invalidated()) requestUpdate();
     if (touch) {
@@ -587,12 +595,17 @@ void FrontlightPanelActivity::addMusicStrip(UiScreen& screen) {
   if (!connected || track.duration <= 0) return;
   const float elapsed = fern::ams::elapsedAt(track, millis());
   const int seconds = static_cast<int>(elapsed);
+  musicSecond = seconds;
   if (seconds >= 3600) {
     snprintf(musicTime, sizeof(musicTime), "%d:%02d:%02d", seconds / 3600 % 100, seconds / 60 % 60, seconds % 60);
   } else {
     snprintf(musicTime, sizeof(musicTime), "%d:%02d", seconds / 60, seconds % 60);
   }
-  const int16_t timeWidth = target.measureText(theme.smallText.font, musicTime, theme.smallText).width;
+  // A slot for the widest digits, so that neither the bar nor the minutes move with every second.
+  char widest[sizeof(musicTime)];
+  std::transform(std::begin(musicTime), std::end(musicTime), widest,
+                 [](const char c) { return c >= '0' && c <= '9' ? '0' : c; });
+  const int16_t timeWidth = target.measureText(theme.smallText.font, widest, theme.smallText).width;
   target.text(fui::Rect{static_cast<int16_t>(line.x + line.width - timeWidth), line.y, timeWidth, line.height},
               musicTime, theme.smallText);
   const int16_t barWidth = static_cast<int16_t>(line.width - timeWidth - theme.spaceLg);
@@ -615,6 +628,12 @@ void FrontlightPanelActivity::render(RenderLock&&) {
   // flip the whole frame's polarity without the FULL waveform's blackout
   // flash. Any faint residue clears with the panel's dedicated refresh tile
   // or the next scheduled clean refresh.
+  // A step of the song drives only the pixels that changed, so the rest of the panel stays still.
+  const bool step = stepPending.exchange(false);
+  if (step && !cleanRefreshPending) {
+    renderer.displayWindow(0, 0, renderer.getScreenWidth(), panelBottom);
+    return;
+  }
   renderer.displayBuffer(cleanRefreshPending ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
   cleanRefreshPending = false;
 }
