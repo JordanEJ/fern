@@ -9,7 +9,7 @@ apps that you can write yourself. It is built on [CrossPoint Reader](https://git
 > This is a personal project, made and tested on one reader. It is only for the EEGO A4. Installing firmware
 > can leave a reader unable to start, so make a full backup first. You use it at your own risk.
 >
-> Claude, an AI model made by Anthropic, was used to create this project.
+> Claude was used to create this project.
 
 ## What it adds to CrossPoint
 
