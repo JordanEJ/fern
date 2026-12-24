@@ -64,7 +64,7 @@ int drawBattery(const GfxRenderer& renderer, const int right, const bool showPer
       }
     }
   }
-  if (showPercent || charging) {
+  if (showPercent || percent < LOW_BATTERY || SETTINGS.hideBatteryPercentage != CrossPointSettings::HIDE_ALWAYS) {
     char text[8];
     snprintf(text, sizeof(text), "%d%%", percent);
     left -= 8 + renderer.getTextWidth(UI_10_FONT_ID, text);

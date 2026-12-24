@@ -11,8 +11,11 @@ inline constexpr int STATUS_Y = 36;
 inline constexpr int STATUS_LEFT = 46;
 inline constexpr int STATUS_RIGHT = 500;
 
-// Battery pill at the right, with a bolt and the number while charging; showPercent
-// adds the number on battery too. Returns the left edge of what it drew.
+// Below this the battery percentage shows even with its switch off.
+inline constexpr int LOW_BATTERY = 20;
+
+// Battery pill at the right, with a bolt while charging. The number shows when Display >
+// Battery percentage is on, on a low battery, or when showPercent asks for it. Returns the left edge of what it drew.
 int drawBattery(const GfxRenderer& renderer, int right = STATUS_RIGHT, bool showPercent = false);
 // The battery, and left of it the Wi-Fi symbol while the reader is connected.
 void drawStatusIcons(const GfxRenderer& renderer, int right = STATUS_RIGHT, bool showPercent = false);
