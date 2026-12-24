@@ -3,41 +3,47 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CrossPoint Reader</title>
-    <style>
-      .label {
-        font-weight: 600;
-        color: var(--label-color);
-      }
-    </style>
+    <title>{{OS_NAME}}</title>
   <link rel="stylesheet" href="/assets/web.css" />
-  <link rel="icon" type="image/svg+xml" href="/assets/crosspoint-icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
   </head>
   <body class="web-ui">
     <!--#include file="shared/Header.html.inc" -->
 <main class="page-content">
 
 
+    <div class="backdrop" aria-hidden="true"><!--#include file="shared/Leaf.html.inc" --></div>
+
+    <nav class="tiles" aria-label="Sections">
+      <a href="/files"><svg viewBox="-24 -24 48 48"><path d="M-23-14-2-9V16L-23 11ZM23-14 2-9V16L23 11Z" /></svg>Files</a>
+      <a href="/fonts"><svg viewBox="-24 -24 48 48"><path d="M-18-18H18V-8H13V-12H4V13H9V18H-9V13H-4V-12H-13V-8H-18Z" /></svg>Fonts</a>
+      <a href="/settings"><svg class="lines" viewBox="-24 -24 48 48"><path d="M-20-13H2M14-13H20M-20 0H-14M-2 0H20M-20 13H-2M10 13H20" /><circle cx="8" cy="-13" r="5" /><circle cx="-8" cy="0" r="5" /><circle cx="4" cy="13" r="5" /></svg>Settings</a>
+    </nav>
+
     <div class="card">
-      <h2>Device Status</h2>
+      <h2>This reader</h2>
       <div class="info-row">
-        <span class="label">Serial #</span>
-        <span class="value" id="serial"></span>
+        <span class="label">System version</span>
+        <span class="value">{{OS_NAME}} {{OS_VERSION}}</span>
       </div>
       <div class="info-row">
-        <span class="label">Version</span>
+        <span class="label">Build</span>
         <span class="value" id="version"></span>
       </div>
       <div class="info-row">
-        <span class="label">WiFi Status</span>
-        <span class="status">Connected</span>
+        <span class="label">Serial number</span>
+        <span class="value" id="serial"></span>
       </div>
       <div class="info-row">
-        <span class="label">IP Address</span>
+        <span class="label">Connection</span>
+        <span class="value" id="connection"></span>
+      </div>
+      <div class="info-row">
+        <span class="label">Address</span>
         <span class="value" id="ip-address"></span>
       </div>
       <div class="info-row">
-        <span class="label">Free Memory</span>
+        <span class="label">Free memory</span>
         <span class="value" id="free-heap"></span>
       </div>
     </div>
@@ -54,9 +60,10 @@
         const data = await response.json();
         document.getElementById('version').textContent = data.version || 'N/A';
         document.getElementById('serial').textContent = data.serial;
+        document.getElementById('connection').textContent = data.mode === 'AP' ? 'Hotspot' : 'Wi-Fi';
         document.getElementById('ip-address').textContent = data.ip || 'N/A';
         document.getElementById('free-heap').textContent = Number.isFinite(data.freeHeap)
-          ? data.freeHeap.toLocaleString() + ' bytes'
+          ? Math.round(data.freeHeap / 1024) + ' KB'
           : 'N/A';
       } catch (error) {
         console.error('Error fetching status:', error);

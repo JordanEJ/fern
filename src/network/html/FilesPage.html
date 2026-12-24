@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Files - CrossPoint Reader</title>
+  <title>Files - {{OS_NAME}}</title>
   <style>
     .page-header {
       display: flex;
@@ -26,8 +26,8 @@
     .breadcrumb-inline {
       color: var(--label-color);
       font-size: 1em;
-      font-family: Georgia, serif;
-      font-weight: 400;
+      font-family: var(--heading-font);
+      font-weight: 600;
     }
     .breadcrumb-inline a {
       color: var(--accent-color);
@@ -192,7 +192,7 @@
     }
     /* Convert options */
     .convert-options {
-      margin-bottom: 10px;
+      margin: 12px 0 10px;
       padding: 12px;
       border-radius: 6px;
       border: 1px solid var(--accent-color);
@@ -226,6 +226,7 @@
     }
     .convert-settings span {
       display: inline-block;
+      margin-right: 10px;
     }
     /* Convert row - compact layout with checkbox and advanced options toggle */
     .convert-row {
@@ -865,7 +866,7 @@
     }
   </style>
   <link rel="stylesheet" href="/assets/web.css" />
-  <link rel="icon" type="image/svg+xml" href="/assets/crosspoint-icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
 </head>
 <body class="web-ui">
 <!--#include file="shared/Header.html.inc" -->
@@ -874,7 +875,7 @@
 
 <div class="page-header">
   <div class="page-header-left">
-    <h2>File Manager</h2>
+    <h2>Files</h2>
   </div>
 
   <div class="action-buttons">
@@ -1218,7 +1219,7 @@
 
   if (currentPath !== '/') {
     const leaf = currentPath.split('/').filter(Boolean).pop();
-    if (leaf) document.title = leaf + ' - Files - CrossPoint Reader';
+    if (leaf) document.title = leaf + ' - Files - {{OS_NAME}}';
   }
 
   // Network status monitoring
@@ -3202,7 +3203,7 @@ function exportLogToFile(filename = null, isBatch = false) {
   }
   // Extract text from log entries
   const entries = logContainer.querySelectorAll('.log-entry');
-  let logText = `CrossPoint Reader ${crosspointVersion} - EPUB Conversion Log\n`;
+  let logText = `{{OS_NAME}} (CrossPoint ${crosspointVersion}) - EPUB Conversion Log\n`;
   logText += `Generated: ${new Date().toLocaleString()}\n`;
   logText += `${'='.repeat(60)}\n\n`;
 

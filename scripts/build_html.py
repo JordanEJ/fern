@@ -2,6 +2,7 @@ import os
 import re
 import sys
 import gzip
+import base64
 import hashlib
 
 # PlatformIO runs this from the project root without __file__.
@@ -20,8 +21,8 @@ HEADER_INCLUDE = "#include <cstddef>\n\n"
 def resolve_includes(html: str, base_dir: str) -> str:
     """Inline <!--#include file="path" --> directives (path relative to base_dir).
 
-    Must run BEFORE minify_html, which strips all HTML comments. Includes are
-    single-level (no included file includes another), so one pass suffices."""
+    Must run BEFORE minify_html, which strips all HTML comments. An included
+    file may include one more, so two passes suffice."""
     pattern = re.compile(r'<!--\s*#include\s+file="([^"]+)"\s*-->')
 
     def repl(match):
@@ -29,7 +30,24 @@ def resolve_includes(html: str, base_dir: str) -> str:
         with open(inc_path, "r", encoding="utf-8") as f:
             return f.read()
 
-    return pattern.sub(repl, html)
+    return pattern.sub(repl, pattern.sub(repl, html))
+
+def branding() -> dict:
+    """OS_NAME and friends from the one header that names the system."""
+    with open(os.path.join(SRC_DIR, "fern", "Branding.h"), "r", encoding="utf-8") as f:
+        return dict(re.findall(r'^#define (OS_\w+) "([^"]*)"', f.read(), flags=re.M))
+
+BRANDING = branding()
+
+def fill_placeholders(text: str, base_dir: str) -> str:
+    """{{OS_NAME}} etc. from Branding.h, and {{base64:file}} for a file next to this one."""
+    def repl(match):
+        if match.group(1):
+            with open(os.path.join(base_dir, match.group(1)), "rb") as f:
+                return base64.b64encode(f.read()).decode("ascii")
+        return BRANDING[match.group(2)]
+
+    return re.sub(r"\{\{(?:base64:([\w.-]+)|(OS_\w+))\}\}", repl, text)
 
 # rjsmin only treats "/" as a regex literal after one of these or `return`.
 RJSMIN_REGEX_PREFIX = set("(,=:[!&|?{};\n+*-")
@@ -173,9 +191,9 @@ for root, _, files in os.walk(SRC_DIR):
                 content = f.read()
 
             if file.endswith(HTML_EXT):
-                processed = minify_html(minify_inline_assets(resolve_includes(content, root), file_path))
+                processed = minify_html(minify_inline_assets(fill_placeholders(resolve_includes(content, root), root), file_path))
             elif file.endswith(".css"):
-                processed = cssmin(content)
+                processed = cssmin(fill_placeholders(content, root))
             elif file.endswith(JS_EXT) and not file.endswith(".min.js"):
                 processed = minify_js(content, file_path)
             else:

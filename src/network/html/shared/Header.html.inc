@@ -1,19 +1,11 @@
 <header class="brand">
   <div class="brand-inner">
     <h1>
-      <a class="brand-link" href="/"
-        ><img
-          class="brand-logo"
-          src="/assets/crosspoint-icon.svg"
-          alt=""
-          width="32"
-          height="32"
-        />CrossPoint <span class="brand-reader">Reader</span></a
-      >
+      <a class="brand-link" href="/"><!--#include file="shared/Leaf.html.inc" --><span>{{OS_WORDMARK}}</span></a>
     </h1>
     <nav class="nav-links desktop-nav">
       <a href="/">Home</a>
-      <a href="/files">File Manager</a>
+      <a href="/files">Files</a>
       <a href="/settings">Settings</a>
       <a href="/fonts">Fonts</a>
       <a href="/plugins">Plugins</a>
@@ -29,13 +21,16 @@
     </summary>
     <nav class="nav-links mobile-links">
       <a href="/">Home</a>
-      <a href="/files">File Manager</a>
+      <a href="/files">Files</a>
       <a href="/settings">Settings</a>
       <a href="/fonts">Fonts</a>
       <a href="/plugins">Plugins</a>
     </nav>
   </details>
   <script>
+    document.querySelectorAll('.nav-links a').forEach((a) => {
+      if (a.pathname === location.pathname) a.setAttribute('aria-current', 'page');
+    });
     // The server sets cpPlugins=1 on every page while plugins are enabled.
     if (!document.cookie.split('; ').includes('cpPlugins=1')) {
       document.querySelectorAll('.brand a[href="/plugins"]').forEach((a) => a.remove());

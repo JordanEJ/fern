@@ -9,6 +9,7 @@
 #include <HalGPIO.h>
 #include <HalMemory.h>
 #include <HalStorage.h>
+#include <HalSystem.h>
 #include <HiddenItems.h>
 #include <I18n.h>
 #include <LibraryBuilder.h>
@@ -55,7 +56,7 @@
 #include "html/PluginsPageHtml.generated.h"
 #include "html/RunnerPageHtml.generated.h"
 #include "html/SettingsPageHtml.generated.h"
-#include "html/assets/crosspoint_iconSvg.generated.h"
+#include "html/assets/iconSvg.generated.h"
 #include "html/assets/iconsSvg.generated.h"
 #include "html/assets/webCss.generated.h"
 #include "html/js/epub_optimizerJs.generated.h"
@@ -314,9 +315,9 @@ class CrossPointWebServer::RouteHandler final : public RequestHandler {
         {"/assets/icons.svg", HTTP_GET,
          [](S& s) { sendStaticContent(s.server.get(), iconsSvg, sizeof(iconsSvg), iconsSvgETag, "image/svg+xml"); },
          nullptr},
-        {"/assets/crosspoint-icon.svg", HTTP_GET,
+        {"/assets/icon.svg", HTTP_GET,
          [](S& s) {
-           sendStaticContent(s.server.get(), crosspoint_iconSvg, sizeof(crosspoint_iconSvg), crosspoint_iconSvgETag,
+           sendStaticContent(s.server.get(), iconSvg, sizeof(iconSvg), iconSvgETag,
                              "image/svg+xml");
          },
          nullptr},
@@ -770,6 +771,15 @@ void CrossPointWebServer::handleStatus() const {
         break;
       }
     }
+  }
+#endif
+
+#if FREEINK_DEVICE_EEGO_A4
+  // The ID number shown under Settings > System > About this reader.
+  uint32_t uid = 0;
+  if (!valid && HalSystem::getEegoUid(uid)) {
+    snprintf(snBuf, sizeof(snBuf), "%lu", static_cast<unsigned long>(uid));
+    valid = true;
   }
 #endif
 
