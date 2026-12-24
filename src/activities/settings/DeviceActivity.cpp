@@ -6,7 +6,7 @@
 #include <Logging.h>
 #include <Memory.h>
 
-#include <cstdio>
+#include <algorithm>
 
 #include "AboutActivity.h"
 #include "components/UITheme.h"
@@ -29,13 +29,16 @@ const char* DeviceActivity::headerTitle() const { return tr(STR_FERN_DEVICE); }
 
 void DeviceActivity::onEnter() {
   UiListActivity::onEnter();
-  values[0] = BoardConfig::isEegoA4() ? "EEGO A4" : BoardConfig::ACTIVE.name;
-  values[1] = "-";
+  // The CrossPoint release this OS is built on: "2.1.0" out of "2.1.0-dev-branch-sha".
+  values[0] = CROSSPOINT_VERSION;
+  values[0].resize(std::min(values[0].find('-'), values[0].size()));
+  values[1] = BoardConfig::isEegoA4() ? "EEGO A4" : BoardConfig::ACTIVE.name;
+  values[2] = "-";
 #if FREEINK_DEVICE_EEGO_A4
   uint32_t uid = 0;
-  if (HalSystem::getEegoUid(uid)) values[1] = std::to_string(uid);
+  if (HalSystem::getEegoUid(uid)) values[2] = std::to_string(uid);
 #endif
-  constexpr StrId LABELS[ROWS] = {StrId::STR_FERN_HARDWARE_VERSION, StrId::STR_FERN_DEVICE_INFO};
+  constexpr StrId LABELS[ROWS] = {StrId::STR_FERN_CROSSPOINT_VERSION, StrId::STR_FERN_HARDWARE_VERSION, StrId::STR_FERN_DEVICE_INFO};
   for (int i = 0; i < ROWS; ++i) {
     items[i].label = I18N.get(LABELS[i]);
     items[i].value = values[i].c_str();

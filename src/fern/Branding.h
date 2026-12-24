@@ -8,3 +8,5 @@
 #define OS_VERSION "0.1"
 // Lower-case on the launcher, as designed.
 #define OS_WORDMARK "fern"
+// The web address, "<this>.local". Lower-case letters, digits and hyphens only.
+#define OS_HOSTNAME "fern"

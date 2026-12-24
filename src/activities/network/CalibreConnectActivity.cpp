@@ -9,11 +9,12 @@
 #include "SilentRestart.h"
 #include "WifiSelectionActivity.h"
 #include "components/UITheme.h"
+#include "fern/Branding.h"
 #include "fontIds.h"
 #include "util/TaskWatchdog.h"
 
 namespace {
-constexpr const char* HOSTNAME = "crosspoint";
+constexpr const char* HOSTNAME = OS_HOSTNAME;
 }  // namespace
 
 void CalibreConnectActivity::onEnter() {

@@ -7,6 +7,7 @@
 
 #include <string>
 
+#include "../../src/fern/Branding.h"
 #include "KOReaderCredentialStore.h"
 #include "KOReaderXPath.h"
 
@@ -14,7 +15,8 @@ int KOReaderSyncClient::lastHttpCode = 0;
 
 namespace {
 // Device identifier for CrossPoint reader
-constexpr char DEVICE_NAME[] = "CrossPoint";
+// Shown on other devices. DEVICE_ID stays as it is: servers match on it.
+constexpr char DEVICE_NAME[] = OS_NAME;
 
 // wolfSSL uses the default allocator, which can use PSRAM on supported builds.
 // Keep a free-space floor and room for a full TLS record when the server does

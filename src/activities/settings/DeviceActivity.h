@@ -12,7 +12,7 @@ class DeviceActivity final : public UiListActivity {
   void onEnter() override;
 
  private:
-  static constexpr int ROWS = 2;
+  static constexpr int ROWS = 3;
   int listCount() const override { return ROWS; }
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
